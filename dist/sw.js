@@ -1,4 +1,16 @@
-const CACHE='karamel-v026',FILES=['./','index.html','style.css?v=026','game.js?v=026','world.js?v=026','icons.js?v=026','pet-models.js?v=026','private-city.js?v=026','world-data/district-0.pack?v=026','world-data/district-1.pack?v=026','world-data/district-2.pack?v=026','world-data/district-3.pack?v=026','world-data/district-4.pack?v=026','world-data/district-5.pack?v=026','world-data/district-6.pack?v=026','vendor/three.module.js','vendor/three.core.js','icon.svg','manifest.json?v=026','models/kitten.mesh?v=026','models/kitten.jpg?v=026','models/puppy.mesh?v=026','models/puppy.jpg?v=026'];
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(url=>new Request(url,{cache:'reload'})))).then(()=>self.skipWaiting())));
+const CACHE='karamel-v027';
+const SHELL=['./','index.html','style.css?v=027','game.js?v=027','world.js?v=027','icons.js?v=027','pet-models.js?v=027','private-city.js?v=027','vendor/three.module.js','vendor/three.core.js','icon.svg','manifest.json?v=027'];
+self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL.map(url=>new Request(url,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE&&k.startsWith('karamel-')).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
-self.addEventListener('fetch',e=>{if(e.request.method==='GET'&&new URL(e.request.url).origin===location.origin)e.respondWith(fetch(e.request,{cache:'no-cache'}).then(r=>{if(r.ok)caches.open(CACHE).then(c=>c.put(e.request,r.clone()));return r}).catch(()=>caches.match(e.request).then(r=>r||(e.request.mode==='navigate'?caches.match('./'):new Response('Not available',{status:503})))))});
+self.addEventListener('fetch',e=>{
+ if(e.request.method!=='GET'||new URL(e.request.url).origin!==location.origin)return;
+ const navigation=e.request.mode==='navigate';
+ if(navigation){
+  e.respondWith(fetch(e.request).then(r=>{if(r.ok)caches.open(CACHE).then(c=>c.put('./',r.clone()));return r}).catch(()=>caches.match('./').then(r=>r||caches.match('index.html'))));
+  return;
+ }
+ e.respondWith(caches.match(e.request).then(cached=>{
+  if(cached){fetch(e.request).then(r=>{if(r.ok)caches.open(CACHE).then(c=>c.put(e.request,r))}).catch(()=>{});return cached}
+  return fetch(e.request).then(r=>{if(r.ok)caches.open(CACHE).then(c=>c.put(e.request,r.clone()));return r}).catch(()=>new Response('Not available',{status:503}));
+ }));
+});
