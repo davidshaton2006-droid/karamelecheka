@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.js';
 const templates=new Map(),textureVariants=new Map();
 async function load(kind){
- const [buffer,img]=await Promise.all([fetch('./models/'+kind+'.mesh?v=023').then(r=>{if(!r.ok)throw Error('model '+r.status);return r.arrayBuffer()}),new Promise((resolve,reject)=>{let i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src='./models/'+kind+'.jpg?v=023'})]);
+ const [buffer,img]=await Promise.all([fetch('./models/'+kind+'.mesh?v=024').then(r=>{if(!r.ok)throw Error('model '+r.status);return r.arrayBuffer()}),new Promise((resolve,reject)=>{let i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src='./models/'+kind+'.jpg?v=024'})]);
  let d=new DataView(buffer);if(d.getUint32(0,false)!==0x4b524d32)throw Error('Model signature');let n=d.getUint32(4,true),m=d.getUint32(8,true);if(n>60000||m>300000)throw Error('Model size');let off=12,p=new Float32Array(n*3),norm=new Float32Array(n*3),uv=new Float32Array(n*2),idx=new Uint16Array(m);
  for(let i=0;i<p.length;i++,off+=2)p[i]=d.getInt16(off,true)/8192;
  for(let i=0;i<norm.length;i++,off++)norm[i]=d.getInt8(off)/127;

@@ -20,6 +20,7 @@ jobs:
           node --check dist/world.js
           node --check dist/icons.js
           node --check dist/pet-models.js
+          node --check dist/private-city.js
           node --check dist/sw.js
           test -f dist/index.html
           test -f dist/vendor/three.module.js
