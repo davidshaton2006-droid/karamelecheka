@@ -1,5 +1,5 @@
-const CACHE='karamel-v028';
-const SHELL=['./','index.html','style.css?v=028','game.js?v=028','world.js?v=028','icons.js?v=028','pet-models.js?v=028','private-city.js?v=028','vendor/three.module.js','vendor/three.core.js','icon.svg','manifest.json?v=028'];
+const CACHE='karamel-v029';
+const SHELL=['./','index.html','style.css?v=029','game.js?v=029','save-store.js?v=029','simulation.js?v=029','world.js?v=029','icons.js?v=029','pet-models.js?v=029','private-city.js?v=029','vendor/three.module.js','vendor/three.core.js','icon.svg','manifest.json?v=029'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL.map(url=>new Request(url,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE&&k.startsWith('karamel-')).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{

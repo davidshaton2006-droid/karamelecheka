@@ -12,6 +12,30 @@ if (!status.split(/\r?\n/).some(line => line.trim() === 'Текущая верс
 for (const heading of ['Продуктовая цель', 'Что уже есть', 'Где остановились', 'Дорожная карта']) {
   if (!status.includes(heading)) fail('missing PROJECT_STATUS section: ' + heading);
 }
+// The published entrypoint, versioned app modules and their offline shell must agree.
+const tag = version.split('.').join('');
+const sw = read('dist/sw.js');
+if (!sw.includes("const CACHE='karamel-v" + tag + "'")) fail('service worker cache must match VERSION');
+const html = read('dist/index.html');
+for (const asset of ['style.css', 'game.js', 'manifest.json']) {
+  const url = `${asset}?v=${tag}`;
+  if (!html.includes(url) || !sw.includes(`'${url}'`)) fail('missing versioned entrypoint or shell resource: ' + url);
+}
+const pendingModules = ['game.js'];
+const checkedModules = new Set();
+while (pendingModules.length) {
+  const file = pendingModules.pop();
+  if (checkedModules.has(file)) continue;
+  checkedModules.add(file);
+  const source = read('dist/' + file);
+  // Only release-versioned application modules; vendor and unchanged model assets keep their own revisions.
+  for (const match of source.matchAll(/from ['"]\.\/([a-z][a-z-]+\.js)\?v=([0-9]+)['"]/g)) {
+    const [, module, revision] = match;
+    if (revision !== tag || !sw.includes(`'${module}?v=${tag}'`)) fail('mismatched module or missing shell cache: ' + module);
+    pendingModules.push(module);
+  }
+}
+if (!read('dist/game.js').includes(`./sw.js?v=${tag}`)) fail('service worker URL must match VERSION');
 const before = process.env.PREVIOUS_SHA;
 if (before && !/^0+$/.test(before)) {
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();

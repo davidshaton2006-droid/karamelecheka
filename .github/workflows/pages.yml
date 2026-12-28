@@ -17,6 +17,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Check release documentation
         env:
           PREVIOUS_SHA: ${{ github.event.before }}
@@ -28,12 +31,17 @@ jobs:
           node --check dist/pet-models.js
           node --check dist/private-city.js
           node --check dist/sw.js
+          node --check dist/save-store.js
+          node --check dist/simulation.js
           test -f dist/index.html
           test -f dist/vendor/three.module.js
           test -s dist/models/kitten.mesh
           test -s dist/models/puppy.mesh
           for n in 0 1 2 3 4 5 6; do test -s "dist/world-data/district-$n.pack"; done
           node tests/city.mjs
+          node tests/saves.mjs
+          node tests/gameplay.mjs
+          node --test tests/p0-regression.mjs
   deploy:
     needs: verify
     runs-on: ubuntu-latest

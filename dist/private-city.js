@@ -30,7 +30,7 @@ export async function loadBuiltInCity(){
  if(pending)return pending;
  pending=(async()=>{
   try{
-   const parts=await Promise.all(['world-data/district-0.pack?v=028', 'world-data/district-1.pack?v=028', 'world-data/district-2.pack?v=028', 'world-data/district-3.pack?v=028', 'world-data/district-4.pack?v=028', 'world-data/district-5.pack?v=028', 'world-data/district-6.pack?v=028'].map(async path=>{const r=await fetch('./'+path);if(!r.ok)throw Error('City asset: '+r.status);return new Uint8Array(await r.arrayBuffer())}));
+   const parts=await Promise.all(['world-data/district-0.pack?v=029', 'world-data/district-1.pack?v=029', 'world-data/district-2.pack?v=029', 'world-data/district-3.pack?v=029', 'world-data/district-4.pack?v=029', 'world-data/district-5.pack?v=029', 'world-data/district-6.pack?v=029'].map(async path=>{const r=await fetch('./'+path);if(!r.ok)throw Error('City asset: '+r.status);return new Uint8Array(await r.arrayBuffer())}));
    const payload=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let at=0;for(const p of parts){payload.set(p,at);at+=p.length}
    if(payload.length<28||payload.length>8*1024*1024)throw Error('Invalid city asset');
    const bytes=Uint8Array.from(packKey.match(/../g),x=>parseInt(x,16));
