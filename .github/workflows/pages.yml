@@ -15,6 +15,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check release documentation
+        env:
+          PREVIOUS_SHA: ${{ github.event.before }}
+        run: node scripts/check-release.mjs
       - run: |
           node --check dist/game.js
           node --check dist/world.js
