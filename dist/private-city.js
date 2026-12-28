@@ -1,15 +1,11 @@
 import * as T from './vendor/three.module.js';
 
-// Personal maps are imported from the user's Files app and persisted only on that
-// device. We never transmit, fetch remotely or put their model data in a cache.
-const DB='karamelecheka-private-assets',STORE='local',KEY='city-v1';
-let current=null;
-function openDb(){return new Promise((resolve,reject)=>{let r=indexedDB.open(DB,1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains(STORE))r.result.createObjectStore(STORE)};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
-async function dbGet(){let db=await openDb();return new Promise((resolve,reject)=>{let t=db.transaction(STORE,'readonly'),r=t.objectStore(STORE).get(KEY);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);t.oncomplete=()=>db.close()})}
-async function dbPut(buffer){let db=await openDb();return new Promise((resolve,reject)=>{let t=db.transaction(STORE,'readwrite');if(buffer)t.objectStore(STORE).put(buffer,KEY);else t.objectStore(STORE).delete(KEY);t.oncomplete=()=>{db.close();resolve()};t.onerror=()=>{db.close();reject(t.error)};t.onabort=()=>{db.close();reject(t.error||Error('Хранилище недоступно'))}})}
+// The shipped district is an optimized, merged game scene in a proprietary
+// encrypted resource format. No source model, textures, or export UI is shipped.
+let current=null, pending=null;
 const allowed=new Set(['home','home2','shop','vet','hotel','park']);
-export function decodeCity(buffer){if(!(buffer instanceof ArrayBuffer)||buffer.byteLength<16||buffer.byteLength>36*1024*1024)throw Error('Размер файла города не поддерживается.');
- let d=new DataView(buffer);if(d.getUint32(0,false)!==0x4b524331)throw Error('Нужен подготовленный файл .karcity.');
+function decodeCity(buffer){if(!(buffer instanceof ArrayBuffer)||buffer.byteLength<16||buffer.byteLength>36*1024*1024)throw Error('Размер файла города не поддерживается.');
+ let d=new DataView(buffer);if(d.getUint32(0,false)!==0x4b524331)throw Error('Некорректный ресурс города.');
  let metaN=d.getUint32(4,true),n=d.getUint32(8,true),count=d.getUint32(12,true),offset=16;
  if(metaN>65536||n<3||n>700000||count<3||count>660000||count%3!==0||offset+metaN+n*12+count*4!==buffer.byteLength)throw Error('Файл города повреждён или слишком тяжёлый.');
  let meta;try{meta=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,offset,metaN)))}catch{throw Error('Не удалось прочитать карту города.')}
@@ -22,11 +18,29 @@ export function decodeCity(buffer){if(!(buffer instanceof ArrayBuffer)||buffer.b
  for(let i=0;i<n*3;i++,offset++)colors[i]=linear[d.getUint8(offset)];
  for(let i=0;i<count;i++,offset+=4){let a=d.getUint32(offset,true);if(a>=n)throw Error('Некорректная геометрия города.');indices[i]=a}
  let bounds=new T.Box3().setFromBufferAttribute(new T.BufferAttribute(positions,3));if(bounds.getSize(new T.Vector3()).length()>100)throw Error('Неверный масштаб города.');
- return {positions,normals,colors,indices,landmarks,bounds,meta:{name:typeof meta.name==='string'?meta.name.slice(0,80):'Личный город',triangles:count/3,bytes:buffer.byteLength}}
+ return {positions,normals,colors,indices,landmarks,bounds,meta:{name:typeof meta.name==='string'?meta.name.slice(0,80):'Карамельный город',triangles:count/3,bytes:buffer.byteLength}}
 }
 export function hasPrivateCity(){return !!current}
 export function getPrivateInfo(){return current?.meta||null}
 export function makePrivateCity(){if(!current)return null;let geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(current.positions,3));geo.setAttribute('normal',new T.BufferAttribute(current.normals,3));geo.setAttribute('color',new T.BufferAttribute(current.colors,3));geo.setIndex(new T.BufferAttribute(current.indices,1));geo.computeBoundingSphere();let m=new T.Mesh(geo,new T.MeshStandardMaterial({color:'#fff',vertexColors:true,roughness:.88,metalness:0}));m.castShadow=true;m.receiveShadow=true;m.userData.privateCity=true;return {mesh:m,landmarks:current.landmarks,bounds:current.bounds.clone(),meta:current.meta}}
-export async function restorePrivateCity(){try{let buffer=await dbGet();if(buffer instanceof ArrayBuffer){current=decodeCity(buffer);return true}}catch(e){console.warn('Личный город не загружен:',e.message)}return false}
-export async function installPrivateCity(file){if(!file||file.size>36*1024*1024)throw Error('Выбери подготовленный файл города .karcity до 36 МБ.');let buffer=await file.arrayBuffer(),parsed=decodeCity(buffer);await dbPut(buffer);current=parsed;return parsed.meta}
-export async function removePrivateCity(){await dbPut(null);current=null}
+// Encryption discourages direct reuse; browser-side rendering is not DRM.
+const packKey='3b9fb67720db98d5a9e314eabc53fcd704776e8ad1f8e86fc5d9269cddd91446';
+export async function loadBuiltInCity(){
+ if(current)return true;
+ if(pending)return pending;
+ pending=(async()=>{
+  try{
+   const parts=await Promise.all(['world-data/district-0.pack?v=025', 'world-data/district-1.pack?v=025', 'world-data/district-2.pack?v=025', 'world-data/district-3.pack?v=025', 'world-data/district-4.pack?v=025', 'world-data/district-5.pack?v=025', 'world-data/district-6.pack?v=025'].map(async path=>{const r=await fetch('./'+path);if(!r.ok)throw Error('City asset: '+r.status);return new Uint8Array(await r.arrayBuffer())}));
+   const payload=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let at=0;for(const p of parts){payload.set(p,at);at+=p.length}
+   if(payload.length<28||payload.length>8*1024*1024)throw Error('Invalid city asset');
+   const bytes=Uint8Array.from(packKey.match(/../g),x=>parseInt(x,16));
+   const key=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt']);
+   const compressed=await crypto.subtle.decrypt({name:'AES-GCM',iv:payload.slice(0,12)},key,payload.slice(12));
+   const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'));
+   const buffer=await new Response(stream).arrayBuffer();
+   current=decodeCity(buffer);return true;
+  }catch(error){console.warn('Город временно недоступен:',error.message);return false}
+  finally{pending=null}
+ })();
+ return pending;
+}

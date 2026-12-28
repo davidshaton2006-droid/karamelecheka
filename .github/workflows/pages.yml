@@ -26,6 +26,8 @@ jobs:
           test -f dist/vendor/three.module.js
           test -s dist/models/kitten.mesh
           test -s dist/models/puppy.mesh
+          for n in 0 1 2 3 4 5 6; do test -s "dist/world-data/district-$n.pack"; done
+          node tests/city.mjs
   deploy:
     needs: verify
     runs-on: ubuntu-latest
