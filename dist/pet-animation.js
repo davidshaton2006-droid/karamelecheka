@@ -39,7 +39,7 @@ export function makePetRig(positions,kind){
 
 export function initialPose(){return {pitch:0,yaw:0,roll:0,ears:0,earTwitch:0,tailYaw:0,tailRoll:0,blink:0,bob:0,lean:0,bodyTilt:0,breath:1,gait:0,paw:0,wet:0}}
 
-const durations={touch:950,pet:1250,brush:1050,wet:1020,wash:1020,rinse:1000,feed:1050,water:1050,train:1250,ball:1650,sleep:2200,happy:1500};
+const durations={touch:950,pet:1250,brush:1050,wet:1020,wash:1020,rinse:1000,dry:950,feed:1050,water:1050,train:1250,ball:1650,sleep:2200,happy:1500};
 export function registerPetReaction(previous,mode,now,strength=1,info=null){
  const same=previous?.mode===mode&&now-previous.last<450;
  const local=Array.isArray(info?.local)&&info.local.length===3&&info.local.every(Number.isFinite)?info.local.slice():same?previous.local:null;
@@ -66,6 +66,16 @@ export function updatePetPose(previous,{time,now,dt,mode,active,walking,phase=0,
   target.pitch-=a*(headContact?.25:.17);target.roll+=a*(side*.18+Math.sin(t*2.1)*.06);target.yaw+=a*(side*.17+(stroke?.x||0)*.055);target.lean+=a*side*.055;target.bodyTilt+=a*side*.043;target.blink=Math.max(blinkIdle,a*(headContact?.88:.65));target.tailRoll+=a*Math.sin(t*4.2)*.16;target.ears-=a*.06;
  }else if(action==='brush'){
   target.pitch-=a*.10;target.roll+=a*(side*.12+Math.sin(t*2.5)*.045);target.lean+=a*(side*.04+(stroke?.x||0)*.016);target.blink=Math.max(blinkIdle,a*.48);target.tailRoll+=a*Math.sin(t*4.2)*.17;
+ }else if(action==='dry'){
+  const rub=.45+.55*a,back=contact&&contact[2]<-.23;
+  const pressure=a/rub;
+  target.blink=Math.max(blinkIdle,pressure*(headContact?.93:.42));
+  target.ears-=pressure*(headContact?.18:.05);
+  target.roll+=pressure*(side*.13+(stroke?.x||0)*.09);
+  target.pitch-=pressure*(headContact?.16:.06);
+  target.lean+=pressure*side*.045;
+  target.bodyTilt+=pressure*(stroke?.x||0)*.045;
+  target.tailYaw+=pressure*Math.sin(t*(cat?5:9))*(back?.36:.14);
  }else if(action==='wet'||action==='wash'||action==='rinse'){
   target.pitch+=a*.10;target.yaw+=a*(side*.09+Math.sin(t*(action!=='wash'?16:6))* (action!=='wash'?.15:.06));
   target.roll+=a*Math.sin(t*9)*.055;target.ears-=a*.26;target.earTwitch+=a*Math.sin(t*15)*.10;target.blink=Math.max(blinkIdle,a*.76);target.bodyTilt+=a*Math.sin(t*9)*.023;target.bob-=a*.022;target.breath-=a*.055;target.tailRoll+=a*Math.sin(t*7.5)*.16;
@@ -140,12 +150,18 @@ export function deformPet(rig,rest,bindNormals,out,normals,pose,time,phase,legs=
 // The accepted touch zone supplies cumulative coverage. Wetting never creates
 // suds; lather and rinse update only the contacted region, independently.
 export function updateCareCoverage(c,mode,now,info){
- if(!['wet','wash','rinse'].includes(mode))return c;
+ if(!['wet','wash','rinse','dry'].includes(mode))return c;
  const interval=clamp((now-c.lastPulse)/120,.20,1);
- c.wet=clamp(c.wet+.12*interval);
+
  const zone=info?.zone,coverage=info?.coverage;
  if(!Array.isArray(c.amounts))c.amounts=[c.amount||0,c.amount||0,c.amount||0];
- if(mode!=='wet'){
+ if(!c.moisture)c.moisture=[0,0,0];
+ if(Number.isInteger(zone)&&zone>=0&&zone<3&&Number.isFinite(coverage)){
+  c.moisture[zone]=mode==='dry'?1-clamp(coverage):mode==='wet'?clamp(coverage):1;
+  c.wet=(c.moisture[0]+c.moisture[1]+c.moisture[2])/3;
+  c.coatDirty=true;
+ }
+ if(mode==='wash'||mode==='rinse'){
   if(Number.isInteger(zone)&&zone>=0&&zone<3&&Number.isFinite(coverage))c.amounts[zone]=mode==='wash'?clamp(coverage):Math.min(c.amounts[zone],1-clamp(coverage));
   else c.amounts=c.amounts.map(n=>clamp(n+(mode==='wash'?.085:-.12)*interval));
  }

@@ -53,3 +53,24 @@ for(let t=0;t<12;t++){const opt={time:t*.033,now:100+t*33,dt:.033,mode:'pet',act
 assert.ok(lp.yaw<rp.yaw-.10&&lp.lean<0&&rp.lean>0,'pet follows accepted stroke side');
 assert.ok(lp.blink>.4&&rp.blink>.4);
 console.log('Localized stroke direction changes head gaze/lean');
+
+const bath={amount:0,amounts:[0,0,0],wet:0,lastPulse:-Infinity};
+let at=0;
+for(const mode of ['wet','wash','rinse']){
+ for(let zone=0;zone<3;zone++)updateCareCoverage(bath,mode,at+=120,{zone,coverage:1});
+ assert.equal(bath.wet,1);
+ assert.equal(bath.amount,mode==='wash'?1:0);
+}
+updateCareCoverage(bath,'dry',at+=120,{zone:1,coverage:.6});
+assert.deepEqual(bath.moisture,[1,.4,1]);
+for(let zone=0;zone<3;zone++)updateCareCoverage(bath,'dry',at+=120,{zone,coverage:1});
+assert.equal(bath.wet,0);
+assert.equal(bath.amount,0);
+for(const kind of ['cat','dog']){
+ const dryPose=z=>{
+  const reaction=registerPetReaction(null,'dry',100,1,{local:[.2,.7,z],direction:{x:1,y:0}});
+  return updatePetPose(initialPose(),{time:1,now:130,dt:.05,kind,reaction});
+ };
+ assert.ok(dryPose(.5).blink>dryPose(0).blink);
+ assert.ok(Math.abs(dryPose(-.5).tailYaw-dryPose(0).tailYaw)>.01);
+}

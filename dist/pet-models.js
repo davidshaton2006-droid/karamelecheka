@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {makePetRig,initialPose,registerPetReaction,updatePetPose,deformPet,updateCareCoverage} from './pet-animation.js?v=031';
+import {makePetRig,initialPose,registerPetReaction,updatePetPose,deformPet,updateCareCoverage} from './pet-animation.js?v=032';
 const templates=new Map(),textureVariants=new Map();
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
@@ -79,10 +79,11 @@ function coloredTexture(kind,coat,img){
 function cloneMesh(p){
  const kind=p.species==='cat'?'kitten':'puppy',t=templates.get(kind);if(!t)return null;
  const geo=new T.BufferGeometry();
+ geo.setAttribute('color',new T.BufferAttribute(new Float32Array(t.p.length).fill(1),3).setUsage(T.DynamicDrawUsage));
  geo.setAttribute('position',new T.BufferAttribute(t.p.slice(),3).setUsage(T.DynamicDrawUsage));
  geo.setAttribute('normal',new T.BufferAttribute(t.norm.slice(),3).setUsage(T.DynamicDrawUsage));
  geo.setAttribute('uv',new T.BufferAttribute(t.uv,2));geo.setIndex(new T.BufferAttribute(t.idx,1));
- const material=new T.MeshStandardMaterial({map:coloredTexture(kind,p.coat,t.img),color:'#ffffff',roughness:.98,metalness:0,envMapIntensity:.35});
+ const material=new T.MeshStandardMaterial({vertexColors:true,map:coloredTexture(kind,p.coat,t.img),color:'#ffffff',roughness:.98,metalness:0,envMapIntensity:.35});
  material.userData.petOwned=true;
  const mesh=new T.Mesh(geo,material);mesh.castShadow=true;mesh.receiveShadow=true;
  geo.computeBoundingSphere();geo.boundingSphere.radius+=.35;
@@ -179,8 +180,8 @@ export function reactPet(g,mode,now=performance.now(),strength=1,careInfo){
 }
 function effectsPose(u,time,now,dt){
  const c=u.care,active=u.reaction&&now<u.reaction.end,rinse=active&&['wet','rinse'].includes(u.reaction.mode);
- if(!active)c.wet=Math.max(0,c.wet-dt*.032);
- if(!active&&c.amount>0){c.amounts=c.amounts.map(n=>Math.max(0,n-dt*.022));c.amount=c.amounts.reduce((sum,n)=>sum+n,0)/3;}
+
+
  const p=u.pose;
  c.foam.forEach((m,i)=>{
   const progress=clamp(c.amounts[m.userData.careZone]*1.5-m.userData.careRank*.16);
@@ -193,9 +194,17 @@ function effectsPose(u,time,now,dt){
   if(m.visible){const side=i%2?1:-1,r=.18+t*.33;const contact=c.contact||[0,.96,.15];m.position.set(contact[0]+side*r*.45,Math.max(.16,contact[1]+.10-t*.78),contact[2]+Math.sin(i*2.4)*.20);m.scale.set(.025*(1-t*.35),.069*(1-t*.25),.025*(1-t*.35))}
  });
  // A washed coat darkens softly and regains its matte finish as it dries.
- const wet=clamp(c.wet);
- u.detail.material.color.setRGB(1-wet*.11,1-wet*.13,1-wet*.15);
- u.detail.material.roughness=.98-wet*.12;
+ if(!c.coatDirty)return;
+ c.coatDirty=false;
+ const [head,body,rear]=c.moisture,colors=u.detail.geometry.attributes.color;
+ // Blend at the same boundaries as the ray test, using undeformed positions.
+ for(let i=0;i<colors.count;i++){
+  const z=u.rest[i*3+2];
+  const wet=body+(head-body)*clamp((z-.29)/.16)+(rear-body)*clamp((-.15-z)/.16);
+  colors.setXYZ(i,1-wet*.34,1-wet*.31,1-wet*.27);
+ }
+ colors.needsUpdate=true;
+ u.detail.material.roughness=.98-c.wet*.24;
 }
 export function animateDetail(g,time,mode,active,walking,now){
  const u=g?.userData,m=u?.detail;if(!m)return false;

@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.js';
-import {icon,actionIcon} from './icons.js?v=031';
-import * as petModels from './pet-models.js?v=031';
+import {icon,actionIcon} from './icons.js?v=032';
+import * as petModels from './pet-models.js?v=032';
 const {detailedAnimal,animateDetail,reactPet}=petModels;
-import {buildTownScene,buildParkScene} from './town-world.js?v=031';
+import {buildTownScene,buildParkScene} from './town-world.js?v=032';
 const matCache=new Map(), sphereGeo=new T.SphereGeometry(1,32,24), boxGeo=new T.BoxGeometry(1,1,1), cylinderGeo=new T.CylinderGeometry(1,1,1,24);
 const mat=(c,rough=.8)=>{let k=c+':'+rough;if(!matCache.has(k))matCache.set(k,new T.MeshStandardMaterial({color:c,roughness:rough}));return matCache.get(k)};
 const put=(g,geo,c,x,y,z,sx,sy,sz)=>{let m=new T.Mesh(geo,mat(c));m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=false;m.receiveShadow=false;g.add(m);return m};
@@ -233,7 +233,7 @@ export class World{
  }
  play(mode,careInfo){this.animation=mode;this.animUntil=performance.now()+2200;const active=this.pets.find(p=>p.p.id===this.activeId)||this.pets[0];if(active)reactPet?.(active.a,mode,performance.now(),careInfo?.strength??1,careInfo);if(['feed','water'].includes(mode)&&careInfo)this.fillCareBowl(mode,careInfo.coverage);if(mode==='ball'&&this.ball)this.launchBall(careInfo)}
  bubble(){let active=this.pets.find(o=>o.p.id===this.activeId)||this.pets[0];if(!active||active.a.userData.detail)return;let p=active.a.position;let i=new T.Mesh(new T.SphereGeometry(.072+Math.random()*.075,12,8),new T.MeshStandardMaterial({color:'#e4faff',transparent:true,opacity:.76,roughness:.2}));i.position.set(p.x+(Math.random()-.5)*.8, .70+Math.random()*.73,p.z+.22+Math.random()*.27);if(this.animation==='wash'){if(this.foam.length<32){let q=i.position.clone().sub(p);i.position.copy(q);active.a.add(i);this.foam.push(i);if(this.foam.length>8&&Math.random()<.30){let l=this.foam[this.foam.length-1];l.scale.setScalar(1.3)}}else i.geometry.dispose()}else{if(this.foam.length){let f=this.foam.pop();f.parent?.remove(f);f.geometry.dispose();f.material.dispose()}this.group.add(i);this.effects.push({i,t:performance.now()})}}
- clearFoam(){for(let f of this.foam||[]){f.parent?.remove(f);f.geometry.dispose();f.material.dispose()}this.foam=[];for(const e of this.pets){const u=e.a.userData;if(u.care){u.care.amount=0;u.care.amounts=[0,0,0];u.care.foam.forEach(m=>m.visible=false);u.care.drops.forEach(m=>m.visible=false);if(['wash','rinse','wet'].includes(u.reaction?.mode))u.reaction=null}}}
+ clearFoam(){for(let f of this.foam||[]){f.parent?.remove(f);f.geometry.dispose();f.material.dispose()}this.foam=[];for(const e of this.pets){const u=e.a.userData;if(u.care){u.care.amount=0;u.care.wet=0;u.care.moisture=[0,0,0];u.care.coatDirty=true;u.care.amounts=[0,0,0];u.care.foam.forEach(m=>m.visible=false);u.care.drops.forEach(m=>m.visible=false);if(['wash','rinse','wet','dry'].includes(u.reaction?.mode))u.reaction=null}}}
  projectPoint(x,y,z){let v=new T.Vector3(x,y,z).project(this.camera);let r=this.canvas.getBoundingClientRect();return {x:r.left+(v.x*.5+.5)*r.width,y:r.top+(-v.y*.5+.5)*r.height}}
  rayAt(e){let r=this.canvas.getBoundingClientRect();this.pointer.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);this.ray.setFromCamera(this.pointer,this.camera);return this.ray}
  getHit(e){if(!this.cameraReady||!this.sceneReady)return null;const ray=this.rayAt(e);this.group.updateMatrixWorld(true);

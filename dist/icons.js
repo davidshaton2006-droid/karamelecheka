@@ -1,4 +1,5 @@
 const paths={
+ towel:'<path d="M5 4h13a3 3 0 0 1 3 3v9h-5M5 4a2 2 0 0 0-2 2v14h13V6a2 2 0 0 1 2-2M3 15h13M3 17.5h13"/>',
  paw:'<ellipse cx="5.8" cy="8" rx="2.1" ry="3" transform="rotate(-25 5.8 8)"/><ellipse cx="10.1" cy="5.7" rx="2" ry="2.9"/><ellipse cx="14.8" cy="6.1" rx="2" ry="2.9" transform="rotate(13 14.8 6.1)"/><ellipse cx="19" cy="9.5" rx="2" ry="2.9" transform="rotate(30 19 9.5)"/><path d="M5.2 17c0-2.8 4.1-6.2 6.7-6.2s6.9 3.4 6.9 6.2c0 3-3.1 3.8-4.9 2.8a3.7 3.7 0 0 0-3.8 0C8.3 20.8 5.2 20 5.2 17Z"/>',
  house:'<path d="m3 11 9-8 9 8v9a1 1 0 0 1-1 1h-5v-6a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v6H4a1 1 0 0 1-1-1Z"/><path d="M1.5 12 12 2.5 22.5 12"/>',
  map:'<path d="M3 5.5 9 3l6 2.5L21 3v15.5L15 21l-6-2.5L3 21V5.5ZM9 3v15.5m6-13V21"/><path d="M12 9c-2.5 0-2.5 3.5 0 5 2.5-1.5 2.5-5 0-5Z"/>',

@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {makePrivateCity} from './private-city.js?v=031';
+import {makePrivateCity} from './private-city.js?v=032';
 
 // Original procedural geometry. The same vertex-coloured meshes are used by
 // WebGL and the CPU triangle renderer; no textures or proprietary city assets.

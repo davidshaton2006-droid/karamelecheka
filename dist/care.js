@@ -2,8 +2,8 @@
 // is required by the game; the ellipse check is retained only for pure legacy tests.
 // Each stage needs actual movement;
 // sample rate alone does not earn progress, nor does a stationary press.
-const STAGED=new Set(['wet','wash','rinse']);
-const NEEDS={wet:0.8,wash:1.2,rinse:0.8,pet:1.8,brush:1.5};
+const STAGED=new Set(['wet','wash','rinse','dry']);
+const NEEDS={wet:0.8,wash:1.2,rinse:0.8,dry:1.35,pet:1.8,brush:1.5};
 export function createStroke(mode){return {mode,travel:0,zones:[0,0,0],last:null}}
 export function resetStrokePointer(stroke){stroke.last=null}
 export function sampleStroke(stroke,{x,y,t,contact,zone:hitZone}){
@@ -26,10 +26,13 @@ export function sampleStroke(stroke,{x,y,t,contact,zone:hitZone}){
 }
 export function progress(stroke){
   if(!STAGED.has(stroke.mode))return Math.min(100,100*stroke.travel/(NEEDS[stroke.mode]||1.5));
-  const per=NEEDS[stroke.mode]/3;
-  return Math.min(100,100*stroke.zones.reduce((sum,n)=>sum+Math.min(1,n/per),0)/3);
+
+  return Math.min(100,100*stroke.zones.reduce((sum,n,i)=>sum+bathCoverage(stroke,i),0)/3);
 }
-export function nextBathMode(mode){return mode==='wet'?'wash':mode==='wash'?'rinse':null}
+export function bathCoverage(stroke,zone){
+  return Math.min(1,stroke.zones[zone]/(NEEDS[stroke.mode]/3));
+}
+export function nextBathMode(mode){return ({wet:'wash',wash:'rinse',rinse:'dry'})[mode]??null}
 
 // Contact hold timers pay for actual elapsed contact, independent of frame rate.
 export function holdProgress(elapsed,contact,mode){return contact&&Number.isFinite(elapsed)&&elapsed>0?Math.min(elapsed,180)/(mode==='sleep'?22:26):0}
