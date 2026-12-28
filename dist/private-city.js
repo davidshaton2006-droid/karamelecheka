@@ -14,7 +14,7 @@ function decodeCity(buffer){if(!(buffer instanceof ArrayBuffer)||buffer.byteLeng
  if(![...allowed].every(action=>landmarks.some(l=>l.action===action)))throw Error('В карте нет всех шести игровых мест.');
  offset+=metaN;let positions=new Float32Array(n*3),normals=new Float32Array(n*3),colors=new Float32Array(n*3),indices=new Uint32Array(count),linear=new Float32Array(256);for(let i=0;i<256;i++){let x=i/255;linear[i]=x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4)}
  for(let i=0;i<n*3;i++,offset+=2)positions[i]=d.getInt16(offset,true)/1024;
- for(let i=0;i<n*3;i++,offset++)normals[i]=d.getInt8(offset)/127;
+ for(let i=0;i<n*3;i+=3,offset+=3){let x=d.getInt8(offset)/127,y=d.getInt8(offset+1)/127,z=d.getInt8(offset+2)/127,len=Math.hypot(x,y,z);if(len>.15){normals[i]=x/len;normals[i+1]=y/len;normals[i+2]=z/len}else{normals[i]=0;normals[i+1]=0;normals[i+2]=0}}
  for(let i=0;i<n*3;i++,offset++)colors[i]=linear[d.getUint8(offset)];
  for(let i=0;i<count;i++,offset+=4){let a=d.getUint32(offset,true);if(a>=n)throw Error('Некорректная геометрия города.');indices[i]=a}
  let bounds=new T.Box3().setFromBufferAttribute(new T.BufferAttribute(positions,3));if(bounds.getSize(new T.Vector3()).length()>100)throw Error('Неверный масштаб города.');
@@ -22,7 +22,7 @@ function decodeCity(buffer){if(!(buffer instanceof ArrayBuffer)||buffer.byteLeng
 }
 export function hasPrivateCity(){return !!current}
 export function getPrivateInfo(){return current?.meta||null}
-export function makePrivateCity(){if(!current)return null;let geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(current.positions,3));geo.setAttribute('normal',new T.BufferAttribute(current.normals,3));geo.setAttribute('color',new T.BufferAttribute(current.colors,3));geo.setIndex(new T.BufferAttribute(current.indices,1));geo.computeBoundingSphere();let m=new T.Mesh(geo,new T.MeshStandardMaterial({color:'#fff',vertexColors:true,roughness:.88,metalness:0}));m.castShadow=true;m.receiveShadow=true;m.userData.privateCity=true;return {mesh:m,landmarks:current.landmarks,bounds:current.bounds.clone(),meta:current.meta}}
+export function makePrivateCity(){if(!current)return null;let geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(current.positions,3));geo.setAttribute('normal',new T.BufferAttribute(current.normals,3));geo.setAttribute('color',new T.BufferAttribute(current.colors,3));geo.setIndex(new T.BufferAttribute(current.indices,1));let badNormals=0;for(let i=0;i<current.normals.length;i+=3)if(Math.hypot(current.normals[i],current.normals[i+1],current.normals[i+2])<.15)badNormals++;if(badNormals>current.normals.length/90)geo.computeVertexNormals();else geo.setAttribute('normal',new T.BufferAttribute(current.normals,3));geo.computeBoundingBox();geo.computeBoundingSphere();let m=new T.Mesh(geo,new T.MeshStandardMaterial({color:'#fff',vertexColors:true,roughness:.94,metalness:0,side:T.DoubleSide,flatShading:false}));m.castShadow=false;m.receiveShadow=true;m.userData.privateCity=true;return {mesh:m,landmarks:current.landmarks,bounds:current.bounds.clone(),meta:current.meta}}
 // Encryption discourages direct reuse; browser-side rendering is not DRM.
 const packKey='3b9fb67720db98d5a9e314eabc53fcd704776e8ad1f8e86fc5d9269cddd91446';
 export async function loadBuiltInCity(){
@@ -30,7 +30,7 @@ export async function loadBuiltInCity(){
  if(pending)return pending;
  pending=(async()=>{
   try{
-   const parts=await Promise.all(['world-data/district-0.pack?v=027', 'world-data/district-1.pack?v=027', 'world-data/district-2.pack?v=027', 'world-data/district-3.pack?v=027', 'world-data/district-4.pack?v=027', 'world-data/district-5.pack?v=027', 'world-data/district-6.pack?v=027'].map(async path=>{const r=await fetch('./'+path);if(!r.ok)throw Error('City asset: '+r.status);return new Uint8Array(await r.arrayBuffer())}));
+   const parts=await Promise.all(['world-data/district-0.pack?v=028', 'world-data/district-1.pack?v=028', 'world-data/district-2.pack?v=028', 'world-data/district-3.pack?v=028', 'world-data/district-4.pack?v=028', 'world-data/district-5.pack?v=028', 'world-data/district-6.pack?v=028'].map(async path=>{const r=await fetch('./'+path);if(!r.ok)throw Error('City asset: '+r.status);return new Uint8Array(await r.arrayBuffer())}));
    const payload=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let at=0;for(const p of parts){payload.set(p,at);at+=p.length}
    if(payload.length<28||payload.length>8*1024*1024)throw Error('Invalid city asset');
    const bytes=Uint8Array.from(packKey.match(/../g),x=>parseInt(x,16));
