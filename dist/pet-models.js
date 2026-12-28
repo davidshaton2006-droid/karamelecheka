@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {makePetRig,initialPose,registerPetReaction,updatePetPose,deformPet,updateCareCoverage} from './pet-animation.js?v=030';
+import {makePetRig,initialPose,registerPetReaction,updatePetPose,deformPet,updateCareCoverage} from './pet-animation.js?v=031';
 const templates=new Map(),textureVariants=new Map();
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
@@ -16,13 +16,15 @@ async function load(kind){
  if(off!==buffer.byteLength)throw Error('Model buffer incomplete');
  // Gently soften the oversized toy-like head silhouette without replacing
  // or separating the original connected mesh. The neck blend prevents seams.
- const cat=kind==='kitten',nx=cat?.92:.94,ny=cat?.94:.95,nz=cat?.965:.97,py=cat?.83:.84,pz=cat?.27:.21;
+ const cat=kind==='kitten',nx=cat?.83:.87,ny=cat?.86:.89,nz=cat?.89:.92,py=cat?.83:.84,pz=cat?.27:.21;
  for(let i=0;i<p.length;i+=3){
   const x=p[i],y=p[i+1],z=p[i+2],a=Math.abs(x);
   let weight=smooth(cat?.11:.03,cat?.41:.39,z)*smooth(.56,cat?.88:.93,y);
   if(!cat)weight=Math.max(weight,smooth(.40,.70,a)*smooth(.58,.93,y)*smooth(-.2,.22,z));
   const sx=1+(nx-1)*weight,sy=1+(ny-1)*weight,sz=1+(nz-1)*weight;
   p[i]=x*sx;p[i+1]=py+(y-py)*sy;p[i+2]=pz+(z-pz)*sz;
+  // A longer back/haunch balances the smaller head without changing floor height.
+  if(z<-.08){const elongation=smooth(.08,.65,-z)*.075;p[i+2]-=elongation;}
   const inv=1/(Math.hypot(norm[i]/sx,norm[i+1]/sy,norm[i+2]/sz)||1);norm[i]=norm[i]/sx*inv;norm[i+1]=norm[i+1]/sy*inv;norm[i+2]=norm[i+2]/sz*inv;
  }
  templates.set(kind,{p,norm,uv,idx,img,rig:makePetRig(p,kind==='kitten'?'cat':'dog')});
@@ -58,7 +60,7 @@ function coloredTexture(kind,coat,img){
   if(mask<.025)continue;
   // Longitudinal streaks plus a softer low-frequency highlight. Deterministic
   // integer hash keeps the original texture stable across rebuilds/variants.
-  const grain=field(x*.74+field(x/31,y/27)*2,y*.22)*8+field(x*.15,y*.095)*5+field(x/27,y/35)*4;
+  const grain=field(x*.82+field(x/28,y/23)*2.5,y*.20)*13+field(x*.19,y*.075)*7+field(x/27,y/35)*4;
   let rr=r,gg=g,bb=b;
   if(coat==='Белый'){rr=l*.40+145;gg=l*.40+142;bb=l*.40+136}
   else if(coat==='Чёрный'){rr=l*.36+17;gg=l*.36+19;bb=l*.37+23}
@@ -98,7 +100,7 @@ function whiskers(head,pivot,coat){
  // rotates with the same neck joint as the weighted CC0 mesh.
  for(const side of [-1,1])for(let n=0;n<3;n++){
   const y=.831+n*.028,endY=.78+n*.080;
-  localTube(head,[[side*.157-pivot[0],y-pivot[1],.80-pivot[2]],[side*.28-pivot[0],(y+endY)*.5-pivot[1],.842-pivot[2]],[side*(.46+n*.025)-pivot[0],endY-pivot[1],.793-pivot[2]]],.005-n*.0006,material);
+  localTube(head,[[side*.139-pivot[0],y-pivot[1],.756-pivot[2]],[side*.254-pivot[0],(y+endY)*.5-pivot[1],.786-pivot[2]],[side*(.40+n*.023)-pivot[0],endY-pivot[1],.748-pivot[2]]],.0037-n*.00045,material);
  }
 }
 function accessory(body,head,p,pivot){
@@ -111,7 +113,16 @@ function accessory(body,head,p,pivot){
  for(let i of [-1,1]){const n=new T.Mesh(new T.SphereGeometry(1,10,7),material);n.scale.set(.105,.066,.032);n.position.x=i*.083;bow.add(n)}
  head.add(bow);
 }
-function makeCareEffects(body,head,pivot,kind){
+function foamCluster(){
+ const sphere=new T.SphereGeometry(1,7,5),p=[],n=[],idx=[];
+ for(const [x,y,z,s] of [[0,0,0,.77],[.66,.12,.15,.48],[-.53,.05,.31,.43],[.11,.32,-.52,.38]]){
+  const off=p.length/3,pos=sphere.attributes.position,norm=sphere.attributes.normal;
+  for(let i=0;i<pos.count;i++){p.push(pos.getX(i)*s+x,pos.getY(i)*s+y,pos.getZ(i)*s+z);n.push(norm.getX(i),norm.getY(i),norm.getZ(i))}
+  for(const j of sphere.index.array)idx.push(off+j);
+ }
+ sphere.dispose();const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('normal',new T.Float32BufferAttribute(n,3));geo.setIndex(idx);return geo;
+}
+function makeCareEffects(body,head,pivot,kind,rest,normals){
  const kitten=kind==='cat',foam=[],drops=[];
  const foamMaterial=new T.MeshStandardMaterial({color:'#fffdf2',roughness:.88,metalness:0});foamMaterial.userData.petOwned=true;
  const dropMaterial=new T.MeshStandardMaterial({color:'#b9e5e9',roughness:.42,metalness:0,transparent:true,opacity:.75});dropMaterial.userData.petOwned=true;
@@ -122,10 +133,17 @@ function makeCareEffects(body,head,pivot,kind){
  const anchors=[...face.map(v=>[...v,1]),...chest.map(v=>[...v,0]),[-.20,.76,-.22,0],[.17,.77,-.21,0],[-.04,.83,-.35,0],[-.27,.64,-.01,0],[.26,.65,.02,0],[0,.88,.07,0],[-.16,.83,.13,0],[.15,.84,.12,0],[-.16,.78,-.44,0],[.12,.78,-.48,0]];
  for(let i=0;i<anchors.length;i++){
   const [x,y,z,faceAnchor]=anchors[i];
-  const m=new T.Mesh(new T.SphereGeometry(1,8,6),foamMaterial);
-  if(faceAnchor){m.position.set(x-pivot[0],y-pivot[1],z-pivot[2]);head.add(m)}
-  else{m.position.set(x,y,z);body.add(m)}
-  m.visible=false;m.castShadow=false;m.userData.careZone=x<-.09?0:x>.09?2:1;m.userData.careRank=foam.filter(q=>q.userData.careZone===m.userData.careZone).length;foam.push(m);
+  const m=new T.Mesh(foamCluster(),foamMaterial);
+  // Anchor each cluster to the closest actual bind-surface vertex after the
+  // proportion adjustment, rather than floating at an old hardcoded radius.
+  let nearest=0,distance=Infinity;
+  for(let v=0;v<rest.length;v+=3){const d=(rest[v]-x)**2+(rest[v+1]-y)**2+(rest[v+2]-z)**2;if(d<distance){distance=d;nearest=v}}
+  const normal=new T.Vector3(normals[nearest],normals[nearest+1],normals[nearest+2]).normalize();
+  const loc=new T.Vector3(rest[nearest],rest[nearest+1],rest[nearest+2]).addScaledVector(normal,.012);
+  m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),normal);
+  if(faceAnchor){m.position.copy(loc).sub(new T.Vector3(...pivot));head.add(m)}
+  else{m.position.copy(loc);body.add(m)}
+  m.visible=false;m.castShadow=false;m.userData.careZone=z>.37?0:z<-.23?2:1;m.userData.careRank=foam.filter(q=>q.userData.careZone===m.userData.careZone).length;foam.push(m);
  }
  for(let i=0;i<5;i++){
   const m=new T.Mesh(new T.SphereGeometry(1,7,5),dropMaterial);m.visible=false;m.castShadow=false;body.add(m);drops.push(m);
@@ -145,7 +163,7 @@ export function detailedAnimal(p){
  if(p.breed==='Британская')g.scale.set(size*1.10,size*.94,size);
  if(p.species==='cat')whiskers(head,pivot,p.coat);
  accessory(body,head,p,pivot);
- const care=makeCareEffects(body,head,pivot,p.species);
+ const care=makeCareEffects(body,head,pivot,p.species,m.userData.rest,m.userData.bindNormals);
  g.userData={pet:p.id,body,head,tail,legs:[],eyes:[],detail:m,kind:p.species,rest:m.userData.rest,bindNormals:m.userData.bindNormals,rig:m.userData.rig,phase:phaseFor(p.id),pose:initialPose(),reaction:null,care,lastDeform:-Infinity,lastPose:null,feetMoving:false};
  return g;
 }
@@ -154,7 +172,8 @@ export function detailedAnimal(p){
 // a reaction but retain its continuous start time rather than restarting it.
 export function reactPet(g,mode,now=performance.now(),strength=1,careInfo){
  const u=g?.userData;if(!u?.detail)return false;
- u.reaction=registerPetReaction(u.reaction,mode,now,strength);
+ u.reaction=registerPetReaction(u.reaction,mode,now,Number.isFinite(careInfo?.strength)?careInfo.strength:strength,careInfo);
+ if(Array.isArray(careInfo?.local)&&careInfo.local.length===3&&careInfo.local.every(Number.isFinite))u.care.contact=careInfo.local.slice();
  updateCareCoverage(u.care,mode,now,careInfo);
  return true;
 }
@@ -171,7 +190,7 @@ function effectsPose(u,time,now,dt){
  c.drops.forEach((m,i)=>{
   const t=(time*2.7+i*.23)%1;
   m.visible=!!rinse&&t<.83;
-  if(m.visible){const side=i%2?1:-1,r=.18+t*.33;m.position.set(side*r,.96-t*.78,.15+Math.sin(i*2.4)*.36);m.scale.set(.025*(1-t*.35),.069*(1-t*.25),.025*(1-t*.35))}
+  if(m.visible){const side=i%2?1:-1,r=.18+t*.33;const contact=c.contact||[0,.96,.15];m.position.set(contact[0]+side*r*.45,Math.max(.16,contact[1]+.10-t*.78),contact[2]+Math.sin(i*2.4)*.20);m.scale.set(.025*(1-t*.35),.069*(1-t*.25),.025*(1-t*.35))}
  });
  // A washed coat darkens softly and regains its matte finish as it dries.
  const wet=clamp(c.wet);

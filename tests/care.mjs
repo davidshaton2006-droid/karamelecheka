@@ -16,3 +16,17 @@ for(const mode of ['wet','wash','rinse']){
 s=createStroke('rinse');apply(s,0,.4,0);assert.equal(apply(s,0,0,100).accepted,false);
 assert.equal(nextBathMode('wet'),'wash');assert.equal(nextBathMode('wash'),'rinse');assert.equal(nextBathMode('rinse'),null);
 console.log('Care: direction, speed, 3-zone coverage, bath stages OK');
+import {holdProgress,scoreThrow} from '../dist/care.js';
+s=createStroke('wash');
+assert.equal(sampleStroke(s,{x:0,y:0,t:0,contact:false,zone:1}).accepted,false);
+assert.equal(sampleStroke(s,{x:.1,y:0,t:100,contact:true,zone:2}).accepted,false,'entry into hit area cannot earn movement');
+const surface=sampleStroke(s,{x:.3,y:0,t:200,contact:true,zone:2});
+assert.equal(surface.accepted,true);assert.equal(surface.zone,2);assert.equal(surface.direction.x,1);
+assert.ok(s.zones[2]>0&&s.zones[0]===0&&s.zones[1]===0);
+const beforeMiss=surface.value;
+assert.equal(sampleStroke(s,{x:.4,y:0,t:300,contact:false,zone:2}).value,beforeMiss);
+assert.equal(sampleStroke(s,{x:.6,y:0,t:400,contact:true,zone:2}).value,beforeMiss);
+assert.equal(holdProgress(140,false,'feed'),0);assert.ok(holdProgress(140,true,'feed')>0);
+assert.equal(scoreThrow({x:0,y:0,t:0},{x:3,y:4},100),null);
+assert.ok(scoreThrow({x:0,y:0,t:0},{x:90,y:60},300).strength>0);
+console.log('Surface care: contact-only stroke, gap reset, local zones, bowl and throw rules OK');

@@ -97,3 +97,19 @@ header{padding-top:calc(7px + var(--safe-top));padding-left:calc(10px + var(--sa
 @media (max-width:370px){header{gap:4px}.brand{gap:5px}.brandmark{width:30px;height:30px}.brand h1{font-size:15px}.top-right{gap:4px}.tophelp{display:grid}.wallet{padding:5px 6px;gap:3px}.wallet strong{font-size:14px}.wallet .coin svg{width:18px;height:18px}.wallet .walletadd{display:none}.scene-top{top:calc(53px + var(--safe-top))}.pet-panel{top:calc(104px + var(--safe-top))}.marker{font-size:10px;padding:5px 6px;max-width:114px}.marker span{max-width:90px}.context-tabs button{padding:6px 7px}.context-caption{font-size:9px}}
 @media (orientation:landscape) and (max-height:550px){#game{padding-right:var(--safe-right)}.stage{width:calc(100% - 155px)}.context{width:155px;height:100%;padding:5px 6px calc(5px + var(--safe-bottom));overflow-y:auto}.context-tabs button{min-height:44px}.actions{touch-action:pan-y;justify-content:center}.nav{width:calc(100% - 155px - var(--safe-right));padding-left:calc(6px + var(--safe-left));padding-right:6px}.scene-info,.scene-controls{bottom:calc(64px + var(--safe-bottom))}.scene-controls{right:7px;gap:5px}.gesture{bottom:calc(100px + var(--safe-bottom));max-width:calc(100% - 35px - var(--safe-left))}.pet-panel{top:calc(101px + var(--safe-top))!important}}
 @media (max-height:560px) and (orientation:portrait){.context-top{margin:2px 0}.context-tabs button{padding:4px 7px}.context{padding-bottom:3px}.actions{padding-bottom:2px}.action{min-height:54px}.action .ico{width:35px;height:35px}.nav{padding-top:3px}.scene-info h2{font-size:18px}.scene-info p{font-size:10px}.pet-panel{padding:5px 7px}.pet-panel.compact{padding:4px 6px}}
+
+/* Close-up prioritizes the live pet and accurate touch surface, not HUD widgets. */
+#game[data-view="close"] .pet-panel{width:max-content;max-width:calc(100% - 88px);min-width:0;padding:4px 8px;top:calc(104px + var(--safe-top))}
+#game[data-view="close"] .pet-panel .level-line,#game[data-view="close"] .pet-panel .stats{display:none}
+#game[data-view="close"] .pet-panel .avatar{width:30px;height:30px}
+#game[data-view="close"] .pet-panel .profile p{max-width:106px}
+.stage.in-gesture .pet-panel,.stage.in-gesture .scene-controls,.stage.in-gesture .scene-info{visibility:hidden!important;pointer-events:none!important}
+.stage.in-gesture #gesture{bottom:calc(8px + var(--safe-bottom));top:auto;padding:7px 10px;pointer-events:none;max-width:calc(100% - 20px - var(--safe-left) - var(--safe-right));box-shadow:0 3px 14px #25382d26}
+.stage.in-gesture #gesture .gesture-row{gap:7px}.stage.in-gesture #gesture .gesture-row>span{width:30px;height:30px;flex-shrink:0}.stage.in-gesture #gesture #gestureText{font-size:11px;line-height:1.15}.stage.in-gesture #gesture button{pointer-events:auto}
+.stage.in-gesture #gesture progress{margin-top:5px;height:7px}
+@media (orientation:landscape) and (max-height:550px){
+ #game[data-view="close"] .pet-panel{top:calc(100px + var(--safe-top))!important}
+ .stage.in-gesture #gesture{left:auto;right:calc(9px + var(--safe-right));top:calc(6px + var(--safe-top));bottom:auto;transform:none;width:min(250px,46%);max-width:calc(100% - 18px);}
+ .stage.in-gesture header .top-right,.stage.in-gesture .scene-top{visibility:hidden;pointer-events:none}
+ .stage.in-gesture #gesture .gesture-row>span{display:none}.stage.in-gesture #gesture #gestureText{font-size:10px}
+}

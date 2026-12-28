@@ -46,3 +46,10 @@ assert.deepEqual(care.amounts,[.8,.75,0]);
 updateCareCoverage(care,'rinse',480,{zone:1,coverage:1});
 assert.deepEqual(care.amounts,[.8,0,0]);
 console.log('Wet has no suds; soap and rinse affect only their coverage zone');
+const left=registerPetReaction(null,'pet',100,.9,{local:[-.24,1,.42],region:'head',direction:{x:-.7,y:.2}});
+const right=registerPetReaction(null,'pet',100,.9,{local:[.24,1,.42],region:'head',direction:{x:.7,y:.2}});
+let lp=initialPose(),rp=initialPose();
+for(let t=0;t<12;t++){const opt={time:t*.033,now:100+t*33,dt:.033,mode:'pet',active:true,walking:false,kind:'cat'};updatePetPose(lp,{...opt,reaction:left});updatePetPose(rp,{...opt,reaction:right});}
+assert.ok(lp.yaw<rp.yaw-.10&&lp.lean<0&&rp.lean>0,'pet follows accepted stroke side');
+assert.ok(lp.blink>.4&&rp.blink>.4);
+console.log('Localized stroke direction changes head gaze/lean');

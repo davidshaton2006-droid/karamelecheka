@@ -1,9 +1,13 @@
-const CACHE='karamel-v030';
-const PREVIOUS='karamel-v029';
-const REVISION='030';
-const SHELL=['./','index.html','style.css?v=030','gameplay.css?v=030','game.js?v=030','world.js?v=030','town.js?v=030','town-world.js?v=030','care.js?v=030','touch-controls.js?v=030','save-store.js?v=030','simulation.js?v=030','icons.js?v=030','pet-models.js?v=030','pet-animation.js?v=030','vendor/three.module.js','vendor/three.core.js','icon.svg','manifest.json?v=030'];
+const CACHE='karamel-v031';
+const PREVIOUS='karamel-v030';
+const REVISION='031';
+const SHELL=['./','index.html','style.css?v=031','gameplay.css?v=031','game.js?v=031','world.js?v=031','town.js?v=031','town-world.js?v=031','private-city.js?v=031','care.js?v=031','touch-controls.js?v=031','save-store.js?v=031','simulation.js?v=031','icons.js?v=031','pet-models.js?v=031','pet-animation.js?v=031','vendor/three.module.js','vendor/three.core.js','icon.svg','manifest.json?v=031'];
 const scope=new URL(self.registration.scope);
 const appFiles=new Set(SHELL.filter(s=>s.includes('?v=')).map(s=>s.split('?')[0]));
+// Original district was intentionally unchanged across releases; copy only its pinned resources.
+const pinnedDistrict=Array.from({length:7},(_,i)=>'world-data/district-'+i+'.pack?v=029');
+const pinnedModels=['models/kitten.mesh?v=025','models/kitten.jpg?v=025','models/puppy.mesh?v=025','models/puppy.jpg?v=025'];
+const stableAssets=new Set([...pinnedDistrict,...pinnedModels]);
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(CACHE);
  try{
@@ -14,7 +18,13 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
  await self.skipWaiting();
 })()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
- for(const name of await caches.keys())if(name.startsWith('karamel-')&&name!==CACHE&&name!==PREVIOUS)await caches.delete(name);
+ const current=await caches.open(CACHE),names=await caches.keys();
+ // Preserve any already downloaded immutable district pieces before evicting old shell caches.
+ for(const name of names.filter(k=>k.startsWith('karamel-')&&k!==CACHE)){
+  const older=await caches.open(name);
+  for(const path of stableAssets){const url=new URL(path,scope);if(await current.match(url))continue;const cached=await older.match(url);if(cached)try{await current.put(url,cached.clone())}catch{}}
+ }
+ for(const name of names)if(name.startsWith('karamel-')&&name!==CACHE&&name!==PREVIOUS)await caches.delete(name);
  await self.clients.claim();
 })()));
 self.addEventListener('fetch',event=>{
@@ -30,9 +40,11 @@ self.addEventListener('fetch',event=>{
  }
  event.respondWith((async()=>{
   const current=await caches.open(CACHE),hit=await current.match(request);
-  if(hit)return hit;
-  // Pet mesh/texture content is explicitly pinned to its own unchanged v025 revision.
-  if(relative.startsWith('models/')&&url.searchParams.get('v')==='025'&&(await caches.keys()).includes(PREVIOUS)){
+  const stable=stableAssets.has(relative+url.search),repair=stable&&request.cache==='reload';
+  if(hit&&!repair)return hit;
+  // Immutable pet models and original district pieces retain their pinned revision.
+  // A deliberate reload retries a failed immutable asset instead of reusing a corrupt cached copy.
+  if(stable&&!repair&&(await caches.keys()).includes(PREVIOUS)){
    const cached=await (await caches.open(PREVIOUS)).match(request);
    if(cached){try{await current.put(request,cached.clone())}catch{}return cached}
   }
@@ -46,6 +58,6 @@ self.addEventListener('fetch',event=>{
    // Keep the worker alive until the cache write completes; quota failure still returns the response.
    if(response.ok)try{await current.put(request,response.clone())}catch{}
    return response;
-  }catch{return new Response('Not available',{status:503})}
+  }catch{return (repair&&hit)||new Response('Not available',{status:503})}
  })());
 });

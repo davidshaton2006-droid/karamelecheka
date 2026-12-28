@@ -9,8 +9,8 @@ const TAU=Math.PI*2;
 const mixPose=(p,target,k)=>{for(const key of Object.keys(target))p[key]=lerp(p[key]??target[key],target[key],k);return p};
 
 export const LANDMARKS={
- cat:{neck:[0,.83,.27],ear:[.34,1.22,.34],eye:[.267,.994,.782],eyeRadius:[.17,.145,.16],tail:[0,.60,-.48],front:[.19,.51,.21],rear:[.29,.52,-.30]},
- dog:{neck:[0,.84,.21],ear:[.49,1.24,.20],eye:[.25,1.245,.79],eyeRadius:[.17,.145,.19],tail:[0,.62,-.51],front:[.28,.53,.23],rear:[.25,.52,-.33]}
+ cat:{neck:[0,.83,.27],ear:[.34,1.22,.34],eye:[.227,.975,.732],eyeRadius:[.17,.145,.17],tail:[0,.60,-.48],front:[.19,.51,.21],rear:[.29,.52,-.30]},
+ dog:{neck:[0,.84,.21],ear:[.49,1.24,.20],eye:[.219,1.197,.745],eyeRadius:[.17,.145,.19],tail:[0,.62,-.51],front:[.28,.53,.23],rear:[.25,.52,-.33]}
 };
 
 // Build once per template. Sparse moving-region lists skip the static torso.
@@ -40,9 +40,11 @@ export function makePetRig(positions,kind){
 export function initialPose(){return {pitch:0,yaw:0,roll:0,ears:0,earTwitch:0,tailYaw:0,tailRoll:0,blink:0,bob:0,lean:0,bodyTilt:0,breath:1,gait:0,paw:0,wet:0}}
 
 const durations={touch:950,pet:1250,brush:1050,wet:1020,wash:1020,rinse:1000,feed:1050,water:1050,train:1250,ball:1650,sleep:2200,happy:1500};
-export function registerPetReaction(previous,mode,now,strength=1){
+export function registerPetReaction(previous,mode,now,strength=1,info=null){
  const same=previous?.mode===mode&&now-previous.last<450;
- return {mode,start:same?previous.start:now,last:now,end:now+(durations[mode]||850),amp:clamp(strength,.15,1)}
+ const local=Array.isArray(info?.local)&&info.local.length===3&&info.local.every(Number.isFinite)?info.local.slice():same?previous.local:null;
+ const direction=info?.direction&&Number.isFinite(info.direction.x)&&Number.isFinite(info.direction.y)?{x:clamp(info.direction.x,-1,1),y:clamp(info.direction.y,-1,1)}:same?previous.direction:null;
+ return {mode,start:same?previous.start:now,last:now,end:now+(durations[mode]||850),amp:clamp(Number.isFinite(strength)?strength:1,.15,1),local,region:typeof info?.region==='string'?info.region:same?previous.region:null,direction}
 }
 
 // Deterministic pet-specific rhythms prevent a room of pets all blinking or
@@ -56,19 +58,19 @@ export function updatePetPose(previous,{time,now,dt,mode,active,walking,phase=0,
  const earCycle=((t+1.1)%6.1+6.1)%6.1;
  const earTwitch=Math.max(0,1-Math.abs(earCycle-.27)/.19)*Math.sin(t*26)*.20;
  const target={pitch:Math.sin(life)*.035,yaw:Math.sin(t*.73)*.055,roll:Math.sin(t*.47)*.035,ears:Math.sin(t*1.7)*.035,earTwitch,tailYaw:Math.sin(t*2.35)*.13,tailRoll:Math.sin(t*1.65)*.14,blink:blinkIdle,bob:.004+(.006*(1+Math.sin(t*2.2))),lean:0,bodyTilt:0,breath:1+Math.sin(t*2.25)*.008,gait:walking?1:0,paw:0,wet};
- const a=power;
+ const a=power,contact=pulse?.local,side=contact?clamp(contact[0]*2.8,-1,1):.3,stroke=pulse?.direction,headContact=pulse?.region==='head'||contact&&contact[2]>.22;
  if(walking){
   target.pitch+=Math.sin(t*13.8)*.026;target.yaw*=.32;target.roll*=.38;target.tailRoll+=Math.sin(t*6.9)*.13;target.bob+=.012+Math.abs(Math.sin(t*13.8))*.022;target.breath=1+Math.sin(t*5)*.004;
  }
  if(action==='pet'||action==='touch'){
-  target.pitch-=a*.24;target.roll+=a*.15*Math.sin(t*2.6);target.yaw+=a*.11;target.lean+=a*.025;target.bodyTilt+=a*.025;target.blink=Math.max(blinkIdle,a*.83);target.tailRoll+=a*Math.sin(t*4.7)*.12;target.ears-=a*.07;
+  target.pitch-=a*(headContact?.25:.17);target.roll+=a*(side*.18+Math.sin(t*2.1)*.06);target.yaw+=a*(side*.17+(stroke?.x||0)*.055);target.lean+=a*side*.055;target.bodyTilt+=a*side*.043;target.blink=Math.max(blinkIdle,a*(headContact?.88:.65));target.tailRoll+=a*Math.sin(t*4.2)*.16;target.ears-=a*.06;
  }else if(action==='brush'){
-  target.pitch-=a*.10;target.roll+=a*Math.sin(t*3.2)*.13;target.lean+=a*Math.sin(t*3.2)*.035;target.blink=Math.max(blinkIdle,a*.48);target.tailRoll+=a*Math.sin(t*4.2)*.17;
+  target.pitch-=a*.10;target.roll+=a*(side*.12+Math.sin(t*2.5)*.045);target.lean+=a*(side*.04+(stroke?.x||0)*.016);target.blink=Math.max(blinkIdle,a*.48);target.tailRoll+=a*Math.sin(t*4.2)*.17;
  }else if(action==='wet'||action==='wash'||action==='rinse'){
-  target.pitch+=a*.10;target.yaw+=a*Math.sin(t*(action!=='wash'?19:7))* (action!=='wash'?.18:.08);
+  target.pitch+=a*.10;target.yaw+=a*(side*.09+Math.sin(t*(action!=='wash'?16:6))* (action!=='wash'?.15:.06));
   target.roll+=a*Math.sin(t*9)*.055;target.ears-=a*.26;target.earTwitch+=a*Math.sin(t*15)*.10;target.blink=Math.max(blinkIdle,a*.76);target.bodyTilt+=a*Math.sin(t*9)*.023;target.bob-=a*.022;target.breath-=a*.055;target.tailRoll+=a*Math.sin(t*7.5)*.16;
  }else if(action==='feed'||action==='water'){
-  target.pitch+=a*(action==='water'?.45:.38)+a*Math.sin(t*(action==='water'?11:8))*.045;target.yaw*=.25;target.blink=Math.max(blinkIdle,a*.25);target.bob-=a*.022;target.tailYaw*=.65;
+  target.pitch+=a*(action==='water'?.48:.42)+a*Math.sin(t*(action==='water'?11:8))*.045;target.yaw*=.25;target.blink=Math.max(blinkIdle,a*.25);target.bob-=a*.022;target.tailYaw*=.65;
  }else if(action==='train'){
   target.pitch-=a*.11;target.roll+=a*.08;target.paw=a*.8;target.ears+=a*.10;target.tailRoll+=a*Math.sin(t*7)*.18;
  }else if(action==='ball'){
@@ -124,8 +126,8 @@ export function deformPet(rig,rest,bindNormals,out,normals,pose,time,phase,legs=
  }
  if(legs||resetFeet)for(let l=0;l<4;l++){
   const front=l<2,side=l%2?-1:1,base=front?k.front:k.rear,pivot=[base[0]*-side,base[1],base[2]],diagonal=(l===0||l===3)?0:Math.PI;
-  const walkPhase=(time+phase)*13.8+diagonal;
-  const swing=resetFeet?0:Math.sin(walkPhase)*pose.gait*.39+(l===1?pose.paw*.35:0);
+  const walkPhase=(time+phase)*12.2+[0,Math.PI,Math.PI*.5,Math.PI*1.5][l];
+  const swing=resetFeet?0:Math.sin(walkPhase)*pose.gait*.31+(l===1?pose.paw*.35:0);
   const lift=resetFeet?0:Math.max(0,Math.cos(walkPhase))*pose.gait*.085+(l===1?pose.paw*.13:0);
   const matrix=rotation(swing,0,0),indices=rig.legs[l];
   for(let j=0;j<indices.length;j+=2){
