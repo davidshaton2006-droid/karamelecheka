@@ -4,7 +4,7 @@
 export const TILE_SPACING = 12;
 export const TOWN_SCHEMA_VERSION = 1;
 export const START_TOWN_RADIUS = 2;
-export const MAX_TOWN_RADIUS = 4;
+export const MAX_TOWN_RADIUS = 12;
 export const RESIDENCE_COST = 150;
 const BASE_EXPAND_COST = 240;
 const EXPAND_STEP_COST = 140;
@@ -122,7 +122,7 @@ export function normalizeTown(input) {
     if(!p){plots.push(plotAt(x,z));repaired=true;continue;}
     const oldKind=p.kind;
     const kind=reserved.get(key(x,z)) ??
-      (oldKind==='residence'||record(p.resident)?'residence':'vacant');
+      (oldKind==='residence'||record(p.resident)?'residence':Object.hasOwn(projects,oldKind)?oldKind:'vacant');
     const id=plotId(x,z);
     const level=kind==='vacant'?0:positiveLevel(p.level)?p.level:1;
     let plotChanged=p.id!==id||oldKind!==kind||p.level!==level;
@@ -224,4 +224,133 @@ export function townStats(state) {
     capacity:residences+vacant,maxRadius:MAX_TOWN_RADIUS,buildCost:RESIDENCE_COST,
     expandCost,canExpand:expandCost!==null,
   };
+}
+
+// Additional sites have their own codes so they never replace downtown landmarks.
+export const projects={
+ residence:['Жилой дом','house',150,'Новая семья с питомцем'],
+ avenue:['Дорога','map',45,'Связывает две улицы и ускоряет обслуживание соседей'],
+ garden:['Сквер','park',90,'Место для прогулок и встреч'],
+ clinic:['Ветклиника','vet',185,'Осмотры и лечение'],
+ inn:['Зоогостиница','hotel',160,'Передержка на время поездки'],
+ market:['Зоомагазин','shop',125,'Корм и игрушки'],
+ nursery:['Питомник','paw',140,'Знакомство и социализация'],
+ hall:['Ратуша','tasks',210,'Дополнительная премия за заявки']
+};
+export function develop(s,id,kind){
+ if(kind==='residence')return buildResidence(s,id);
+ const town=mutableTown(s),lot=town?.plots.find(p=>p.id===id);
+ if(!lot||lot.kind!=='vacant'||!Object.hasOwn(projects,kind))return fail('invalid-plot');
+ const cost=projects[kind][2];
+ if(s.coins<cost)return fail('insufficient-coins',cost);
+ Object.assign(lot,{kind,level:1});s.town=town;s.coins-=cost;
+ return {ok:true,cost};
+}
+export function upgradeLot(s,id){
+ const lot=mutableTown(s)?.plots.find(p=>p.id===id);
+ if(!lot||!Object.hasOwn(projects,lot.kind))return fail('invalid-plot');
+ const cost=60*lot.level;
+ if(s.coins<cost)return fail('insufficient-coins',cost);
+ lot.level++;s.coins-=cost;return {ok:true,cost};
+}
+export function relocate(s,from,to){
+ const town=mutableTown(s),a=town?.plots.find(p=>p.id===from),b=town?.plots.find(p=>p.id===to);
+ if(!a||!Object.hasOwn(projects,a.kind)||b?.kind!=='vacant')return fail('invalid-plot');
+ const {x,z,id}=b;
+ const moved={...a,x,z,id};
+ if(a.resident){
+  const ids=residentAt(x,z);
+  moved.resident={...a.resident,id:ids.id,pet:{...a.resident.pet,id:ids.pet.id}};
+ }
+ town.plots=town.plots.map(p=>p===a?plotAt(a.x,a.z,false):p===b?moved:p);
+ return {ok:true,cost:0};
+}
+const errands=[
+ ['clinic','Пора на осмотр','Провести осмотр'],
+ ['market','Заканчивается корм','Подобрать корм'],
+ ['garden','Хочется побегать на свежем воздухе','Выгулять'],
+ ['inn','Уезжаю на выходные','Заселить'],
+ ['nursery','Питомцу нужны друзья','Познакомить']
+];
+export function requestFor(town,p,now){
+ const cycle=Number.isSafeInteger(p.visits)?p.visits:0;
+ const [kind,text,verb]=errands[wrap(p.x*3+p.z+cycle,errands.length)];
+ const types=[kind,({clinic:'vet',market:'shop',garden:'park',inn:'hotel'})[kind]];
+ let best=0,road=0,hall=0;
+ for(const site of town.plots){
+  const d=Math.abs(site.x-p.x)+Math.abs(site.z-p.z);
+  if(types.includes(site.kind))best=Math.max(best,site.level*4+Math.max(0,5-d));
+  if(site.kind==='avenue'&&d<=1)road+=site.level;
+  if(site.kind==='hall')hall+=site.level;
+ }
+ const wait=Math.max(0,(p.nextVisit||0)-now);
+ return {kind,text,verb,wait,reward:12+best+2*p.level+hall,available:best>0,
+  interval:Math.max(30000,120000-15000*road)};
+}
+export function serve(s,id,now){
+ const town=mutableTown(s),p=town?.plots.find(p=>p.id===id);
+ if(!p?.resident||!Number.isFinite(now))return null;
+ const job=requestFor(town,p,now);
+ if(!job.available||job.wait)return null;
+ p.nextVisit=now+job.interval;p.visits=(p.visits||0)+1;
+ return job;
+}
+const goals=[['care','Позаботься о питомце',2],['service','Помоги соседям',2],['blocks','Набери очки в блоках',60],['ball','Верни мяч вместе с питомцем',1],['pairs','Найди пары',4],['train','Потренируй питомца',1]];
+export function mission(s){
+ const m=s.town.mission??={index:0,progress:0};
+ const level=1+Math.floor(m.index/3);
+ const [key,title,count]=goals[m.index%goals.length];
+ return {level,key,title,target:count*(1+Math.floor((level-1)/2)),reward:45+level*15,...m};
+}
+export function recordGoal(s,key,n=1){
+ const goal=mission(s);
+ if(key===goal.key&&n>0)s.town.mission.progress=Math.min(goal.target,goal.progress+n);
+}
+export function claimGoal(s){
+ const goal=mission(s);
+ if(goal.progress<goal.target)return 0;
+ s.town.mission={index:goal.index+1,progress:0};
+ return goal.reward;
+}
+
+// A street follows the existing grid. Never cut through downtown or a home.
+export function streetPlan(town,start,end){
+ const byId=new Map(town.plots.map(p=>[p.id,p]));
+ const a=byId.get(start),b=byId.get(end);
+ if(!a||!b)return null;
+ const line=[];
+ let x=a.x,z=a.z;
+ for(;;){
+  const p=byId.get(plotId(x,z));
+  if(!p||!['vacant','avenue'].includes(p.kind))return null;
+  line.push(p);
+  if(x===b.x&&z===b.z)break;
+  if(x!==b.x)x+=Math.sign(b.x-x);else z+=Math.sign(b.z-z);
+ }
+ const lots=line.filter(p=>p.kind==='vacant');
+ return {line,lots,cost:projects.avenue[2]*lots.length};
+}
+export function pave(s,start,end){
+ const town=mutableTown(s),plan=town&&streetPlan(town,start,end);
+ if(!plan?.lots.length)return fail('invalid-route');
+ if(s.coins<plan.cost)return fail('insufficient-coins',plan.cost);
+ for(const p of plan.lots)Object.assign(p,{kind:'avenue',level:1});
+ s.coins-=plan.cost;return {ok:true,cost:plan.cost};
+}
+
+// Accrue at the old rate before changing land use. Only complete minutes pay.
+export function budget(town,now){
+ let income=0,maintenance=0;
+ for(const p of town.plots){
+  if(p.kind==='residence')income+=2*p.level;
+  else if(p.kind==='market'||p.kind==='inn')income+=3*p.level;
+  else if(Object.hasOwn(projects,p.kind))maintenance+=p.level;
+ }
+ const net=Math.max(0,income-maintenance);
+ const last=Number.isSafeInteger(town.accountedAt)?town.accountedAt:now;
+ const minutes=Math.floor(Math.max(0,now-last)/60000);
+ const bank=Number.isSafeInteger(town.bank)&&town.bank>0?town.bank:0;
+ town.bank=bank+Math.min(60,minutes)*net;
+ town.accountedAt=last+minutes*60000;
+ return {income,maintenance,net,bank:town.bank};
 }

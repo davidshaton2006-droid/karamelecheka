@@ -33,7 +33,7 @@ function assertGrid(town) {
 
 assert.equal(TILE_SPACING,12);
 assert.equal(START_TOWN_RADIUS,2);
-assert.equal(MAX_TOWN_RADIUS,4);
+assert.equal(MAX_TOWN_RADIUS,12);
 const legacy={coins:350,pets:[{id:'p1',name:'Мурка'}],houses:[{level:3},{level:2}],inventory:['Мятный шарф'],other:{future:'keep'}};
 const legacyBefore=clone(legacy);
 const initial=ensureTown(legacy);
@@ -44,7 +44,7 @@ for(const [field,value] of Object.entries(legacyBefore))assert.deepEqual(legacy[
 assert.equal(ensureTown(legacy),initial,'idempotent valid initialization');
 assert.equal(new Set(initial.plots.filter(p=>p.resident).map(p=>p.resident.pet.species)).size,2,'starter residents have both cats and dogs');
 assert.deepEqual(townStats(legacy),{
-  radius:2,plots:25,residences:6,residents:6,pets:6,vacant:13,capacity:19,maxRadius:4,buildCost:150,expandCost:240,canExpand:true,
+  radius:2,plots:25,residences:6,residents:6,pets:6,vacant:13,capacity:19,maxRadius:12,buildCost:150,expandCost:240,canExpand:true,
 });
 assert.equal(normalizeTown(undefined).repaired,false,'missing town is legitimate legacy migration');
 assert.equal(normalizeTown(initial).repaired,false);
@@ -91,7 +91,7 @@ const city={coins:1000,town:clone(legacy.town)};
 const originalPlots=clone(city.town.plots);
 assert.equal(expansionCost(2),240);
 assert.equal(expansionCost(3),380);
-assert.equal(expansionCost(4),null);
+assert.equal(expansionCost(4),520);
 assert.deepEqual(expandTown(city),{ok:true,cost:240,radius:3});
 assert.equal(city.coins,760);
 assertGrid(city.town);
@@ -104,11 +104,13 @@ assertGrid(city.town);
 assert.equal(city.town.plots.length,81);
 assert.equal(city.coins,380);
 assert.deepEqual(city.town.plots.slice(0,49),beforeSecond);
-assert.equal(townStats(city).expandCost,null);
-assert.equal(townStats(city).canExpand,false);
-const atCap=clone(city);
-assert.deepEqual(expandTown(city),{ok:false,reason:'max-radius'});
-assert.deepEqual(city,atCap);
+assert.equal(townStats(city).expandCost,520);
+const broad=clone(city);
+broad.coins=100000;
+while(broad.town.radius<MAX_TOWN_RADIUS)assert.ok(expandTown(broad).ok);
+assert.equal(broad.town.plots.length,625);
+assert.deepEqual(expandTown(broad),{ok:false,reason:'max-radius'});
+assert.equal(normalizeTown(broad.town).repaired,false);
 const reload=JSON.parse(JSON.stringify(city));
 assert.deepEqual(ensureTown(reload),city.town);
 assert.equal(townStats(reload).residences,7);
@@ -134,7 +136,7 @@ assert.deepEqual(broken,beforeBroken,'normalization does not mutate user data');
 const damagedState={coins:1000,town:broken};
 assert.deepEqual(expandTown(damagedState),{ok:false,reason:'invalid-state'});
 assert.equal(damagedState.coins,1000);
-for(const town of [{...createTown(),version:2},{...createTown(),radius:5}]){
+for(const town of [{...createTown(),version:2},{...createTown(),radius:13}]){
   const state={coins:1000,town};
   const result=normalizeTown(town);
   assert.equal(result.unsupported,true);
@@ -209,3 +211,39 @@ assert.equal(small.accumulator,25000);
 assert.equal(large.accumulator,81000);
 console.log('Town: deterministic residents, 25→49→81 plots, wallet checks, recovery, save-store roundtrip OK');
 console.log('Town data benchmark: 1000 validate+stats loops, 25 plots '+small.ms+' ms; 81 fully built plots '+large.ms+' ms; saved town '+JSON.stringify(maximum.town).length+' JS chars (not renderer FPS).');
+
+import {projects,develop,relocate,upgradeLot,streetPlan,pave,serve,requestFor,mission,recordGoal,claimGoal,budget} from '../dist/town.js';
+const sim={town:createTown(),coins:5000};
+const first='plot:0:-2',last='plot:2:-2';
+assert.equal(streetPlan(sim.town,first,last).cost,135);
+assert.equal(streetPlan(sim.town,first,'plot:0:1'),null);
+sim.coins=134;
+assert.equal(pave(sim,first,last).ok,false);
+assert.equal(sim.coins,134);
+sim.coins=5000;
+assert.equal(pave(sim,first,last).cost,135);
+assert.equal(pave(sim,first,last).ok,false);
+assert.equal(sim.coins,4865);
+for(const kind of Object.keys(projects)){
+ const id=sim.town.plots.find(p=>p.kind==='vacant').id;
+ assert.ok(develop(sim,id,kind).ok);
+ assert.equal(develop(sim,id,kind).ok,false);
+ assert.ok(upgradeLot(sim,id).ok);
+}
+const original=sim.town.plots.find(p=>p.resident),dest=sim.town.plots.find(p=>p.kind==='vacant');
+assert.ok(serve(sim,original.id,100));
+assert.equal(serve(sim,original.id,110),null);
+assert.ok(relocate(sim,original.id,dest.id).ok);
+const moved=sim.town.plots.find(p=>p.id===dest.id);
+assert.equal(moved.resident.pet.name,original.resident.pet.name);
+assert.ok(requestFor(sim.town,moved,110).wait>0);
+assert.equal(normalizeTown(JSON.parse(JSON.stringify(sim.town))).repaired,false);
+for(let i=0;i<36;i++){
+ const goal=mission(sim);assert.equal(claimGoal(sim),0);
+ recordGoal(sim,goal.key,goal.target);assert.ok(claimGoal(sim)>0);
+}
+assert.equal(mission(sim).level,13);
+const cash=budget(sim.town,1000);
+assert.equal(budget(sim.town,121000).bank,cash.net*2);
+assert.equal(budget(sim.town,121000).bank,cash.net*2);
+assert.equal(budget(sim.town,99999999).bank,cash.net*62);

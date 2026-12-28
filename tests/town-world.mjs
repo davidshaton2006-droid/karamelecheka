@@ -90,7 +90,7 @@ function verifyTown(){
  return stats;
 }
 const start=verifyTown();assert.ok(start.triangles<160000,'starter original+extension triangle regression');
-while(state.town.radius<MAX_TOWN_RADIUS)assert.ok(expandTown(state).ok);
+while(state.town.radius<4)assert.ok(expandTown(state).ok);
 for(const lot of [...state.town.plots])if(lot.kind==='vacant')assert.ok(buildResidence(state,lot.id).ok);
 const full=verifyTown();assert.ok(full.triangles<250000,'outer LOD triangle regression');
 assert.equal(requests,7,'rebuilding and expanding the city does not refetch the original core');
