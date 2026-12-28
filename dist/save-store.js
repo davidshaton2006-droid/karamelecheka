@@ -1,3 +1,4 @@
+import {normalizeTown} from './town.js?v=030';
 export const SAVE_KEY = 'karamelecheka-v1';
 export const BACKUP_KEY = SAVE_KEY + '.last-valid';
 export const RAW_BACKUP_KEY = SAVE_KEY + '.raw-backup';
@@ -71,20 +72,23 @@ function normalize(input, fresh, newPet, now) {
   state.block = pick(source.block,validBlock,null);
   state.schemaVersion = SCHEMA_VERSION;
   state.revision = source.schemaVersion===undefined ? 0 : pick(source.revision,index,0);
-  return {state,repaired};
+  const townResult=normalizeTown(source.town);
+  state.town=townResult.town;
+  return {state,repaired:repaired||townResult.repaired,unsupported:townResult.unsupported};
 }
 
 function parse(raw,fresh,newPet,now) {
   if(raw===null) {
     const state=fresh();
     state.active=state.active||state.pets[0].id;
-    return {state:{...state,schemaVersion:SCHEMA_VERSION,revision:0},kind:'new'};
+    return {state:{...state,town:normalizeTown(state.town).town,schemaVersion:SCHEMA_VERSION,revision:0},kind:'new'};
   }
   let source;
   try {source=JSON.parse(raw)} catch {return {kind:'invalid'};}
   if(!record(source)) return {kind:'invalid'};
   if(source.schemaVersion!==undefined&&source.schemaVersion!==SCHEMA_VERSION) return {kind:'future'};
-  const {state,repaired}=normalize(source,fresh,newPet,now);
+  const {state,repaired,unsupported}=normalize(source,fresh,newPet,now);
+  if(unsupported)return {kind:'future'};
   return {state,kind:repaired?'partial':source.schemaVersion===undefined?'legacy':'valid'};
 }
 
@@ -175,6 +179,7 @@ export async function openSaveStore({storage,fresh,newPet,now=()=>Date.now(),loc
     if(issue||recoveryPending||!check())return false;
     const proposed={...current,schemaVersion:SCHEMA_VERSION,revision:revision+1};
     const validated=normalize(proposed,fresh,newPet,now);
+    if(validated.unsupported){issue={kind:'future'};return false;}
     if(validated.repaired){issue={kind:'state'};return false;}
     try {
       const raw=JSON.stringify(proposed);

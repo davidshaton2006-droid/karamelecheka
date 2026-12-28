@@ -25,14 +25,7 @@ jobs:
           PREVIOUS_SHA: ${{ github.event.before }}
         run: node scripts/check-release.mjs
       - run: |
-          node --check dist/game.js
-          node --check dist/world.js
-          node --check dist/icons.js
-          node --check dist/pet-models.js
-          node --check dist/private-city.js
-          node --check dist/sw.js
-          node --check dist/save-store.js
-          node --check dist/simulation.js
+          for module in dist/*.js; do node --check "$module" || exit; done
           test -f dist/index.html
           test -f dist/vendor/three.module.js
           test -s dist/models/kitten.mesh
@@ -41,6 +34,13 @@ jobs:
           node tests/city.mjs
           node tests/saves.mjs
           node tests/gameplay.mjs
+          node tests/town.mjs
+          node tests/town-world.mjs
+          node tests/care.mjs
+          node tests/sw.mjs
+          node tests/controls.mjs
+          node tests/pet-animation.mjs
+          node --test tests/software-culling.mjs
           node --test tests/p0-regression.mjs
   deploy:
     needs: verify

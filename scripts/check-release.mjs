@@ -17,7 +17,7 @@ const tag = version.split('.').join('');
 const sw = read('dist/sw.js');
 if (!sw.includes("const CACHE='karamel-v" + tag + "'")) fail('service worker cache must match VERSION');
 const html = read('dist/index.html');
-for (const asset of ['style.css', 'game.js', 'manifest.json']) {
+for (const asset of ['style.css', 'gameplay.css', 'game.js', 'manifest.json']) {
   const url = `${asset}?v=${tag}`;
   if (!html.includes(url) || !sw.includes(`'${url}'`)) fail('missing versioned entrypoint or shell resource: ' + url);
 }

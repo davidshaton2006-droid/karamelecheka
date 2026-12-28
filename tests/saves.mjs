@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {ensureTown,buildResidence,expandTown} from '../dist/town.js';
 import {openSaveStore,SAVE_KEY,BACKUP_KEY,RAW_BACKUP_KEY,SCHEMA_VERSION} from '../dist/save-store.js';
 const now=()=>1700000000000;
 let id=0;
@@ -85,5 +86,22 @@ const valid=legacy(),raw=JSON.stringify(valid);
   // Reject invalid runtime state instead of writing over the last good record.
   const d=storage(raw),a=await open(d);assert.equal(a.save(a.state),true);const current=d.getItem(SAVE_KEY);a.state.pets[0].needs.food=NaN;
   assert.equal(a.save(a.state),false);assert.equal(a.issue.kind,'state');assert.equal(d.getItem(SAVE_KEY),current);
+}
+{
+  const d=storage(raw),a=await open(d);assert.equal(a.issue,null);
+  const town=ensureTown(a.state);assert.equal(town.radius,2);
+  const free=town.plots.find(p=>p.kind==='vacant');assert.ok(buildResidence(a.state,free.id).ok);
+  assert.ok(expandTown(a.state).ok);const coins=a.state.coins,plots=structuredClone(a.state.town);
+  assert.equal(a.save(a.state),true);const b=await open(d);assert.equal(b.issue,null);
+  assert.equal(b.state.coins,coins);assert.equal(b.state.pets[0].name,'Тест');assert.deepEqual(b.state.town,plots);
+}
+{
+  const p=legacy();p.town={version:999,radius:8,plots:[]};const r=JSON.stringify(p),d=storage(r),a=await open(d);
+  assert.equal(a.issue.kind,'future');assert.equal(a.save(a.state),false);assert.equal(d.getItem(SAVE_KEY),r);
+}
+{
+  const p=legacy();p.town={version:1,radius:2,plots:[]};const r=JSON.stringify(p),d=storage(r),a=await open(d);
+  assert.equal(a.issue.kind,'repair');assert.equal(a.state.coins,901);assert.equal(d.getItem(SAVE_KEY),r);assert.ok(a.state.town.plots.length>0);
+  assert.equal(a.recover(a.state),true);assert.equal(d.getItem(RAW_BACKUP_KEY),r);
 }
 console.log('Save migration, recovery, storage failures and concurrent writers: OK');

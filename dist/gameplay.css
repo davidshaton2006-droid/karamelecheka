@@ -1,0 +1,19 @@
+/* Tactile care and the mayor's district plan. Scoped to the new UI. */
+.care-foam-layer{position:absolute;inset:0;pointer-events:none;z-index:5;overflow:hidden}
+.care-foam-dot,.care-wet-dot{position:absolute;width:18px;height:18px;border-radius:50%;transform:translate(-50%,-50%);background:radial-gradient(circle at 34% 28%,#fff 0,#f3ffffd9 35%,#b9e2ecc2 70%,#9dc6cf66 100%);box-shadow:3px 2px 0 -4px #fff;pointer-events:none}
+.care-wet-dot{width:9px;height:16px;background:#8ed6e8bc;border-radius:65% 65% 60% 60%;animation:care-drip .8s ease-out forwards}
+@keyframes care-drip{to{transform:translate(-50%,100%);opacity:0}}
+.care-zone-guide{display:flex;align-items:center;justify-content:space-evenly;width:100%;height:100%;gap:5px}
+.care-zone-guide i{display:block;width:24%;height:48%;border:1px dashed #fff9;border-radius:40%;background:#efffff0e}
+.mayor-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.mayor-stats>div{display:grid;text-align:center;gap:3px;background:#e7eddf;border-radius:14px;padding:12px 2px;color:#314b38}
+.mayor-stats strong{font-size:20px;line-height:1}.mayor-stats span{font-size:11px}
+.mayor-grid{display:grid;grid-template-columns:repeat(var(--town-size),minmax(0,1fr));gap:3px;padding:8px;border-radius:14px;background:#c8d1be;margin:12px 0}
+.mayor-grid .mayor-plot{width:100%;aspect-ratio:1;display:grid;place-items:center;border:0;border-radius:5px;padding:2px;background:#f4eee0;color:#52715c;min-height:24px;touch-action:manipulation}
+.mayor-grid .mayor-plot svg{max-width:100%;max-height:100%;width:22px;height:22px}
+.mayor-grid .vacant{background:#b3c9aa;color:#4f7455}.mayor-grid .player,.mayor-grid .home2{background:#eac7a5;color:#876139}.mayor-grid .park{background:#8cae89;color:#345b3a}.mayor-grid .shop,.mayor-grid .hotel,.mayor-grid .vet{background:#d9d8c4}
+.mayor-grid .mayor-plot:focus-visible{outline:2px solid #2e6547;outline-offset:1px;z-index:1}
+
+.care-zone-guide i.done{background:#c0f0bd55;border:1px solid #c9ffbd;border-radius:40%}
+
+#stage.in-gesture .scene-controls{visibility:hidden;pointer-events:none}
