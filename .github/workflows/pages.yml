@@ -18,9 +18,13 @@ jobs:
       - run: |
           node --check dist/game.js
           node --check dist/world.js
+          node --check dist/icons.js
+          node --check dist/pet-models.js
           node --check dist/sw.js
           test -f dist/index.html
           test -f dist/vendor/three.module.js
+          test -s dist/models/kitten.mesh
+          test -s dist/models/puppy.mesh
   deploy:
     needs: verify
     runs-on: ubuntu-latest
