@@ -111,3 +111,6 @@
  #board{width:100%;max-width:68dvh;grid-row:1/5}#modal[data-page=blocks] .sub{display:none}
  .piece{--unit:12px}
 }
+#game .pet-panel{width:186px;max-width:60vw}
+#game .pet-panel .name :is(h3,p){max-width:120px}
+#game .pet-panel .name h3{font-size:14px}

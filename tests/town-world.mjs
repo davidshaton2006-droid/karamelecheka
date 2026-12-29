@@ -96,3 +96,36 @@ const full=verifyTown();assert.ok(full.triangles<250000,'outer LOD triangle regr
 assert.equal(requests,7,'rebuilding and expanding the city does not refetch the original core');
 const park=buildParkScene(),parkStats=census(park);assert.ok(park.landmarks.some(x=>x.action==='object:ball'));assert.ok(park.walkBounds.max.x>park.walkBounds.min.x);assert.ok(parkStats.triangles<20000);
 console.log(`Restored core + extension: 25 plots ${start.triangles} tris/${start.meshes} meshes; full ${state.town.plots.length} plots ${full.triangles} tris/${full.meshes} meshes; park ${parkStats.triangles} tris. Original fingerprints, six landmarks, asynchronous loading and nonoverlap OK.`);
+
+import {streetNetwork,addStreetLife,planSurface} from '../dist/town-world.js';
+import {createTown,develop,pave} from '../dist/town.js';
+const roadState={town:createTown(),coins:2000};
+const houses=roadState.town.plots.filter(p=>p.resident);
+const gates=roadState.town.plots.filter(p=>['park','shop','vet','hotel'].includes(p.kind));
+const network=streetNetwork(roadState.town);
+for(const home of houses)for(const facility of gates){
+ const journey=network(home,[facility]);assert.ok(journey);
+ for(const pos of journey.path)assert.ok(Math.abs(pos.x)>=12||Math.abs(pos.z)>=18);
+}
+assert.ok(develop(roadState,'plot:1:1','market').ok);
+const target=roadState.town.plots.find(p=>p.kind==='market');
+const origin=roadState.town.plots.find(p=>p.x===-1&&p.z===-2);
+const before=streetNetwork(roadState.town)(origin,[target]);
+assert.ok(pave(roadState,'plot:-1:-1','plot:-1:-1').ok);
+const after=streetNetwork(roadState.town)(origin,[target]);
+assert.ok(after.path.length<=before.path.length);
+const surface=planSurface(roadState.town,[target.id]);
+assert.ok(surface.isMesh&&surface.geometry.attributes.position.count>0);
+const streets=new T.Group(),advance=addStreetLife(streets,roadState.town);
+advance(1);const initial=streets.children.map(o=>o.position.clone());advance(2);
+assert.ok(streets.children.some((o,i)=>o.position.distanceTo(initial[i])>1));
+assert.ok(expandTown(roadState).ok);
+const shortcut=streetPlanTest();
+function streetPlanTest(){
+ const endpoints=roadState.town.plots.filter(p=>p.x===3&&Math.abs(p.z)===3);
+ const distance=()=>streetNetwork(roadState.town)(endpoints[0],[endpoints[1]]).path.length-1;
+ const old=distance();
+ assert.ok(pave(roadState,'plot:3:-2','plot:3:2').ok);
+ return [old,distance()];
+}
+assert.deepEqual(shortcut,[12,10]);

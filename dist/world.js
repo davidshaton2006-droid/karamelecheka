@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.js';
-import {icon,actionIcon} from './icons.js?v=040';
-import * as petModels from './pet-models.js?v=040';
+import {icon,actionIcon} from './icons.js?v=041';
+import * as petModels from './pet-models.js?v=041';
 const {detailedAnimal,animateDetail,reactPet}=petModels;
-import {buildTownScene,buildParkScene,addStreetLife,townPlotPosition} from './town-world.js?v=040';
+import {buildTownScene,buildParkScene,addStreetLife,townPlotPosition,planSurface} from './town-world.js?v=041';
 const matCache=new Map(), sphereGeo=new T.SphereGeometry(1,32,24), boxGeo=new T.BoxGeometry(1,1,1), cylinderGeo=new T.CylinderGeometry(1,1,1,24);
 const mat=(c,rough=.8)=>{let k=c+':'+rough;if(!matCache.has(k))matCache.set(k,new T.MeshStandardMaterial({color:c,roughness:rough}));return matCache.get(k)};
 const put=(g,geo,c,x,y,z,sx,sy,sz)=>{let m=new T.Mesh(geo,mat(c));m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=false;m.receiveShadow=false;g.add(m);return m};
@@ -135,7 +135,7 @@ function petRegionIndices(actor){const u=actor.userData,mesh=u.detail,rig=u.rig;
 function projectedBox(world,b){const pts=cornersOf(b).map(v=>world.projectPoint(...v.toArray())),left=Math.min(...pts.map(v=>v.x)),right=Math.max(...pts.map(v=>v.x)),top=Math.min(...pts.map(v=>v.y)),bottom=Math.max(...pts.map(v=>v.y));return {x:(left+right)/2,y:(top+bottom)/2,rx:Math.max(12,(right-left)/2),ry:Math.max(12,(bottom-top)/2)}}
 export class World{
  constructor(el,markers,cb){this.el=el;this.markers=markers;this.cb=cb;this.scene=new T.Scene();this.scene.background=new T.Color('#c7e2db');this.camera=new T.PerspectiveCamera(39,1,.1,100);try{this.renderer=new T.WebGLRenderer({antialias:false,alpha:false,powerPreference:'low-power',stencil:false,depth:true})}catch{this.renderer=new CanvasRenderer();el.dataset.renderMode='software-3d'};this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25));this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;this.renderer.outputColorSpace=T.SRGBColorSpace;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.09;el.appendChild(this.renderer.domElement);this.scene.add(new T.HemisphereLight('#fff3e5','#819078',1.45));let l=new T.DirectionalLight('#ffe8c8',2.0);l.position.set(-5,12,8);l.castShadow=true;l.shadow.mapSize.set(768,768);Object.assign(l.shadow.camera,{left:-13,right:13,top:13,bottom:-13,near:.5,far:38});l.shadow.bias=-.00018;l.shadow.normalBias=.035;this.scene.add(l);let fill=new T.DirectionalLight('#d8e7e8',.48);fill.position.set(6,5,-4);this.scene.add(fill);this.group=new T.Group();this.scene.add(this.group);this.pets=[];this.labels=[];this.angle=0;this.targetAngle=0;this.zoomed=false;this.view='home';this.focus=new T.Vector3();this.baseDistance=12;this.ray=new T.Raycaster();this.pointer=new T.Vector2();this.canvas=this.renderer.domElement;this.effects=[];this.ball=null;this.animation='';this.animUntil=0;this.resize=()=>{let w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;this.camera.aspect=w/h;this.camera.updateProjectionMatrix();this.renderer.setSize(w,h,false);this.lastCityFrame='';this.cameraReady=false;this.sceneReady=false;this.labelLayoutDirty=true;for(const l of this.labels)this.hideLabel(l)};new ResizeObserver(this.resize).observe(el);this.resize();this.last=performance.now();this.render=this.render.bind(this);requestAnimationFrame(this.render)}
- clear(){for(let c of this.group.children){c.traverse(o=>{if(o.isMesh&&o.material?.userData.petOwned)o.material.dispose();if(o.isMesh&&o.geometry!==sphereGeo&&o.geometry!==boxGeo&&o.geometry!==cylinderGeo&&o.geometry!==roundedGeo)o.geometry.dispose()})}this.group.clear();this.pets=[];this.labels=[];this.markers.innerHTML='';this.ball=null;this.effects=[];this.objects=[]}
+ clear(){this.streetLife=null;this.hidePlan();for(let c of this.group.children){c.traverse(o=>{if(o.isMesh&&o.material?.userData.petOwned)o.material.dispose();if(o.isMesh&&o.geometry!==sphereGeo&&o.geometry!==boxGeo&&o.geometry!==cylinderGeo&&o.geometry!==roundedGeo)o.geometry.dispose()})}this.group.clear();this.pets=[];this.labels=[];this.markers.innerHTML='';this.ball=null;this.effects=[];this.objects=[]}
  hideLabel(l){const b=l.b;b.dataset.ready='false';b.style.visibility='hidden';b.style.pointerEvents='none';b.setAttribute('aria-hidden','true');b.tabIndex=-1;b.disabled=true;l.visible=false}
  label(text,x,y,z,action){
   const b=document.createElement('button');b.type='button';b.className='marker'+(action.startsWith('object:')?' object':'')+(action.startsWith('pet:')?' pet-marker':'');b.innerHTML=icon(actionIcon(action.replace('object:','')))+'<span></span>';b.querySelector('span').textContent=text;b.setAttribute('aria-label',text);b.dataset.actionLabel=action;
@@ -170,7 +170,9 @@ export class World{
  }
  buildScene(view,s){this.townScene=null;this.parkScene=null;this.clear();this.view=view;this.lastCityFrame='';if(this.renderer instanceof CanvasRenderer)this.renderer.lastDraw=0;this.isPrivateCity=false;this.activeId=s.active;this.foam=[];let g=this.group;const grass='#83c779';this.angle=0;this.targetAngle=0;this.zoomed=view==='close';this.pinchScale=1;let city=view==='city',close=view==='close';this.baseDistance=city?22:close?5.1:view==='home'?10.5:12;this.focus.set(0,close?1.05:city?1.1:.7,0);this.scene.background.set(city?'#aecdbd':view==='home'||close?'#bde6ff':'#b3d2c1');let ground=box(g,grass,0,-.13,0,city?24:19,.2,city?24:19);ground.receiveShadow=true;
   if(city){
-    const town=this.townScene=buildTownScene(s);g.clear();g.add(town.group);this.focus.set(...town.focus);this.baseDistance=town.distance;this.targetAngle=.12;this.angle=.12;this.scene.background.set('#9ddaff');
+    const town=this.townScene=buildTownScene(s);g.clear();g.add(town.group);this.focus.set(...town.focus);this.baseDistance=town.distance;this.targetAngle=.12;this.angle=.12;this.scene.background.set('#56bbd8');
+    const outskirts=box(g,'#56bbd8',0,-1,0,900,.4,900);
+    outskirts.userData.landscape=true;
     this.streetLife=addStreetLife(g,s.town);
     this.lots=s.town.plots.filter(p=>!town.coreLandmarks.some(l=>l.plotId===p.id)).map(p=>({...townPlotPosition(p),id:p.id}));
     for(const l of town.coreLandmarks)this.label(l.label,...l.position,l.action);
@@ -239,7 +241,7 @@ export class World{
  projectPoint(x,y,z){let v=new T.Vector3(x,y,z).project(this.camera);let r=this.canvas.getBoundingClientRect();return {x:r.left+(v.x*.5+.5)*r.width,y:r.top+(-v.y*.5+.5)*r.height}}
  rayAt(e){let r=this.canvas.getBoundingClientRect();this.pointer.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);this.ray.setFromCamera(this.pointer,this.camera);return this.ray}
  getHit(e){if(!this.cameraReady||!this.sceneReady)return null;const ray=this.rayAt(e);this.group.updateMatrixWorld(true);
-  if(this.view==='city'&&this.townScene){const hits=ray.intersectObjects(this.group.children,true);for(const hit of hits){if(!visibleObject(hit.object))continue;let o=hit.object;while(o&&!o.userData.pet&&!o.userData.objectAction&&!o.userData.cityAction&&!o.userData.coreCity)o=o.parent;if(o?.userData.coreCity){let nearest=null,dist=2.3;for(const l of this.townScene.coreLandmarks||[]){const d=Math.hypot(hit.point.x-l.position[0],hit.point.z-l.position[2]);if(d<dist){dist=d;nearest=l}}return nearest?.action||null}if(o)return o.userData.cityAction|| (o.userData.pet?'pet:'+o.userData.pet:'object:'+o.userData.objectAction);if(hit.object.name==='new-district-roads'){
+  if(this.view==='city'&&this.townScene){const hits=ray.intersectObjects(this.group.children,true);for(const hit of hits){if(!visibleObject(hit.object))continue;let o=hit.object;while(o&&!o.userData.pet&&!o.userData.objectAction&&!o.userData.cityAction&&!o.userData.coreCity)o=o.parent;if(o?.userData.coreCity){let nearest=null,dist=2.3;for(const l of this.townScene.coreLandmarks||[]){const d=Math.hypot(hit.point.x-l.position[0],hit.point.z-l.position[2]);if(d<dist){dist=d;nearest=l}}return nearest?.action||null}if(o)return o.userData.cityAction|| (o.userData.pet?'pet:'+o.userData.pet:'object:'+o.userData.objectAction);if(hit.object.name==='new-district-roads'||hit.object.name==='project-overlay'){
    const lot=this.lots?.find(p=>Math.abs(p.x-hit.point.x)<5&&Math.abs(p.z-hit.point.z)<5);
    if(lot)return 'city:lot:'+lot.id;
   }
@@ -295,25 +297,14 @@ export class World{
   reactPet(actor,'ball',performance.now(),.85);return true;
  }
  showPlan(town,ids){
-  this.hidePlan();
-  const layer=this.planLayer=new T.Group();this.group.add(layer);
-  const selected=new Set(ids);
-  for(const p of town.plots){
-   if(p.kind!=='vacant'&&!selected.has(p.id))continue;
-   const {x,z}=townPlotPosition(p),chosen=selected.has(p.id);
-   const tile=box(layer,chosen?'#ffae22':'#47e8ce',x,chosen?.36:.24,z,chosen?8:6,.05,chosen?8:6);
-   tile.userData.cityAction='city:lot:'+p.id;
-   if(!chosen){
-    for(const a of [0,Math.PI/2]){
-     const line=box(layer,'#ffffff',x,.29,z,.45,.04,2.5);
-     line.rotation.y=a;line.userData.cityAction=tile.userData.cityAction;
-    }
-   }
-  }
+  this.hidePlan();this.planLayer=planSurface(town,ids);
+  if(this.planLayer)this.group.add(this.planLayer);
   this.lastCityFrame='';
  }
- hidePlan(){if(this.planLayer)this.group.remove(this.planLayer);this.planLayer=null;this.lastCityFrame=''}
-
+ hidePlan(){
+  if(this.planLayer){this.group.remove(this.planLayer);this.planLayer.geometry.dispose()}
+  this.planLayer=null;this.lastCityFrame='';
+ }
  cancelFetch(){
   const f=this.ball?.userData.flight;if(!f)return;
   this.ball.position.copy(f.from);delete this.ball.userData.flight;

@@ -1,5 +1,6 @@
+import {requestFor} from './town.js?v=041';
 import * as T from './vendor/three.module.js';
-import {makePrivateCity} from './private-city.js?v=040';
+import {makePrivateCity} from './private-city.js?v=041';
 
 // Original procedural geometry. The same vertex-coloured meshes are used by
 // WebGL and the CPU triangle renderer; no textures or proprietary city assets.
@@ -99,6 +100,7 @@ function apartment(b,t,p,seed,lite){
 function serviceSite(b,p,seed,lite){
  const tint={clinic:'#ef586d',inn:'#9b74e7',market:'#ff943b',nursery:'#15bbc1',hall:'#4082dc'}[p.kind];
  if(p.kind==='avenue'){
+  if(p.x===0)for(const side of [-1,1])b.box('#495e76',side*8.5,.19,0,7,.08,2.7);
   for(const angle of [0,Math.PI/2]){
    b.box('#495e76',0,.19,0,2.7,.08,10.06,0,angle,0);
    for(const side of [-1,1]){
@@ -170,6 +172,18 @@ function citySurround(b,c,radius){
  // North and south connecting streets only cross the middle column outside
  // the supplied rectangle. They join the side grid and the expansion lots.
  for(let j=-radius;j<radius;j++){const z=(j+.5)*TOWN_SPACING;if(z+1<top||z-1>bottom){roadRect(b,-12.1,z-1.0,12.1,z+1.0);for(let x=-10;x<11;x+=4.0)lane(b,x,z,.65,.06)}}
+ // Continue the inner avenues around the core and connect the wide centre lots.
+ for(const side of [-1,1]){
+  roadRect(b,side*12-1,-halfZ,side*12+1,top);
+  roadRect(b,side*12-1,bottom,side*12+1,halfZ);
+  for(let j=2;j<=radius;j++){
+   const z=j*12*side;
+   for(const x of [-8.5,8.5]){
+    groundRect(b,'#85c78a',x-2.95,z-4.9,x+2.95,z+4.9,.05,.08);
+    for(const dz of [-3.6,3.6])boulevardTree(b,x,z+dz,(j+side)%4);
+   }
+  }
+ }
  // Zebra crossings at the original boundary openings and boulevard corners.
  for(const side of [-1,1]){const ex=side<0?left:right,ez=side<0?top:bottom;for(let i=-3;i<=3;i++){lane(b,ex+side*.82,i*.32,.45,.15);lane(b,i*.32,ez+side*.82,.15,.45)}}
  return new T.Box3(new T.Vector3(-halfX,c.min.y,-halfZ),new T.Vector3(halfX,Math.max(c.max.y,9),halfZ));
@@ -242,7 +256,62 @@ export function buildParkScene(){
  for(const [x,z] of [[-3.15,-4.20],[3.12,-4.24],[-4.97,2.10],[4.97,2.10],[-1.25,5.98],[1.25,5.98]])blocked.push(footprint(x,z,.42,.42));
  return {group,bounds,walkBounds:new T.Box3(new T.Vector3(-7.35,.14,-7.35),new T.Vector3(7.35,.14,7.35)),walkable,blocked,walkY:.15,landmarks:[{label:'Поиграть',position:[2.1,.70,1.34],action:'object:ball'}],focus:[0,.65,-.35],distance:15.5,height:8.4};
 }
+// Junctions every six world units, including the entrances halfway along a block.
+// No edge crosses the imported centre. Its services use perimeter access points.
+export function streetNetwork(town){
+ const graph=new Map(),key=(x,z)=>x+','+z;
+ function node(x,z){
+  const k=key(x,z);
+  if(!graph.has(k))graph.set(k,{x,z,edges:[]});
+  return graph.get(k);
+ }
+ function link(x,z,dx,dz){
+  const a=node(x,z),b=node(x+dx,z+dz);
+  a.edges.push(b);b.edges.push(a);
+ }
+ const limit=town.radius*12;
+ for(let side of [-1,1]){
+  for(let x=12;x<=limit;x+=12)
+   for(let z=-limit;z<limit;z+=6)link(side*x,z,0,6);
+  for(let z=6;z<limit;z+=12){
+   for(let x=-limit-6;x<limit+6;x+=6)
+    if(z>=18||x< -12||x>=12)link(x,side*z,6,0);
+  }
+  for(let x=12;x<limit+6;x+=6)link(side*x,0,side*6,0);
+ }
+ for(const p of town.plots)if(p.kind==='avenue'){
+  const {x,z}=townPlotPosition(p);
+  for(const sign of [-1,1]){
+   link(x,z,0,sign*6);
+   link(x,z,sign*6,0);
+   if(x===0)link(sign*6,z,sign*6,0);
+  }
+ }
+ const gates={vet:[12,12],hotel:[12,-12],shop:[-12,0],park:[0,-18]};
+ function entrance(p){
+  if(gates[p.kind])return graph.get(gates[p.kind].join(','));
+  const {x,z}=townPlotPosition(p);
+  return graph.get(key(x,z+(z===limit?-6:6)));
+ }
+ return function route(home,places){
+  const a=entrance(home);
+  if(!a)return null;
+  const ends=new Map(places.map(p=>[entrance(p),p]));
+  const queue=[a],prev=new Map([[a,null]]);
+  for(const at of queue){
+   if(ends.has(at)){
+    const path=[];
+    for(let n=at;n;n=prev.get(n))path.push({x:n.x,z:n.z});
+    return {path:path.reverse(),destination:ends.get(at)};
+   }
+   for(const next of at.edges)if(!prev.has(next)){prev.set(next,at);queue.push(next)}
+  }
+  return null;
+ };
+}
+
 export function addStreetLife(group,town){
+ outskirts(group,town);
  const moving=[];
  function vehicle(color){
   const b=batch();b.box(color,0,.36,0,.8,.42,1.56);b.box('#345d80',0,.70,-.06,.7,.31,.89);b.box(color,0,.88,-.06,.76,.09,.93);
@@ -252,13 +321,37 @@ export function addStreetLife(group,town){
   }
   return attach(group,b);
  }
- for(let i=0;i<8;i++){
-  const m=vehicle(['#ff7667','#f7be46','#38b9da','#fff8eb'][i%4]);
-  const sign=i%2?1:-1,lane=(i%4<2?1:-1)*24+sign*.45,extent=(town.radius+.5)*12;
-  m.rotation.y=sign<0?Math.PI:0;
-  moving.push(t=>m.position.set(lane,0,sign*((t*3.4+i*extent*.55)%(2*extent)-extent)));
- }
+ const route=streetNetwork(town);
+ let routeNumber=0;
  for(const p of town.plots.filter(p=>p.resident).slice(0,16)){
+  const trip={home:p,visits:-1,car:null};
+  const number=routeNumber++;
+  moving.push(time=>{
+   if(trip.visits!==(p.visits||0)){
+    trip.visits=p.visits||0;
+    const job=requestFor(town,p,0);
+    const alt={clinic:'vet',market:'shop',garden:'park',inn:'hotel'}[job.kind];
+    const found=route(p,town.plots.filter(q=>q.kind===job.kind||q.kind===alt));
+    trip.path=found?.path;
+    if(trip.path?.length>1){
+     trip.car??=vehicle(['#ff7667','#f7be46','#38b9da','#fff8eb'][number%4]);
+     trip.car.userData.cityAction='city:lot:'+p.id;
+    }
+   }
+   const {car,path}=trip;
+   if(!car)return;
+   car.visible=path?.length>1;
+   if(!car.visible)return;
+   const length=path.length-1,period=length+1.6;
+   const elapsed=(time*.56+hash(p.x,p.z)%19)%(2*period);
+   const inbound=elapsed>=period,step=Math.min(length-.0001,elapsed%period);
+   const index=inbound?length-Math.floor(step):Math.floor(step);
+   const a=path[index],b=path[index+(inbound?-1:1)],t=step%1;
+   const dx=b.x-a.x,dz=b.z-a.z;
+   car.rotation.y=Math.atan2(dx,dz);
+   car.position.set(a.x+dx*t+dz*.068,.12,a.z+dz*t-dx*.068);
+  });
+
   const {x,z}=townPlotPosition(p),b=batch(),seed=hash(p.x,p.z);
   b.cyl(['#fa865c','#5a7cff','#18aba3'][seed%3],0,.81,0,.19,.54,.19);
   b.ellLow('#ffcd98',0,1.25,0,.18,.21,.18);b.ellLow('#663b36',0,1.38,0,.2,.13,.2);
@@ -269,4 +362,43 @@ export function addStreetLife(group,town){
   moving.push(t=>{const a=t*.52+seed%9;m.position.set(x+Math.sin(a)*3.5,.035*Math.abs(Math.sin(t*7)),z+4.46);m.rotation.y=Math.cos(a)>0?Math.PI/2:-Math.PI/2});
  }
  return time=>{for(const move of moving)move(time)};
+}
+
+// One draw call for every plot highlight together, even on an expanded map.
+export function planSurface(town,ids){
+ const selected=new Set(ids),b=batch();
+ for(const p of town.plots){
+  if(p.kind!=='vacant'&&!selected.has(p.id))continue;
+  const {x,z}=townPlotPosition(p),chosen=selected.has(p.id);
+  b.box(chosen?'#ffae22':'#47e8ce',x,chosen?.36:.24,z,chosen?8:6,.05,chosen?8:6);
+  if(!chosen){
+   b.box('#ffffff',x,.29,z,.45,.04,2.5);
+   b.box('#ffffff',x,.29,z,2.5,.04,.45);
+  }
+ }
+ const mesh=b.mesh();
+ if(mesh)mesh.name='project-overlay';
+ return mesh;
+}
+function outskirts(group,town){
+ const b=batch(),width=(town.radius+1)*12,depth=width-6;
+ for(const side of [-1,1]){
+  b.box('#79c699',side*(width+6),-.41,0,12,.69,depth*2);
+  b.box('#9bce83',0,-.41,side*(depth+6),width*2+24,.69,12);
+  for(let n=-width;n<width;n+=4){
+   const seed=hash(n,side),offset=4+seed%6;
+   const x=n+1,z=side*(depth+offset);
+   for(const [a,d] of [[x,z],[side*(width+offset),n]]){
+    const h=1.6+(seed%7)*.23;
+    b.cyl('#876454',a,.48,d,.13,1.08,.13);
+    b.ellLow(C.foliage[seed%3],a,h*.63,d,h*.46,h*.56,h*.46);
+    b.ellLow('#508f73',a,.015,d,h*.58,.07,h*.45);
+   }
+  }
+  for(let n=0;n<10;n++){
+   const x=(n-5)*width*.25;
+   b.box('#afe5ee',x,-.74,side*(depth+14+hash(n,side)%6),1+n%4,.02,.17);
+  }
+ }
+ attach(group,b);
 }
