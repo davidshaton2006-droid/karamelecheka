@@ -7,6 +7,9 @@ on:
       - 'tests/traffic-prototype.mjs'
       - 'prototype/road-network.js'
       - 'tests/road-network-prototype.mjs'
+      - 'dist/planning.js'
+      - 'dist/town-world.js'
+      - 'tests/planning-traffic.mjs'
       - '.github/workflows/traffic-prototype.yml'
   workflow_dispatch:
 jobs:
@@ -25,3 +28,7 @@ jobs:
         run: node --check prototype/road-network.js
       - name: Test road profiles and lane geometry
         run: node tests/road-network-prototype.mjs
+      - name: Check resident route planning syntax
+        run: node --check dist/planning.js
+      - name: Test persistent resident traffic agents
+        run: node tests/planning-traffic.mjs
