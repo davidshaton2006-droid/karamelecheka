@@ -1,0 +1,172 @@
+// Geometry in world metres. Old plot coordinates are converted only at the boundary.
+export const sites=t=>t.plots.concat(t.frontages||[]);
+export const gridRadius=t=>t.gridRadius??t.radius;
+export const extent=t=>({x:(t.radius+1)*12+36,z:(t.radius+.5)*12+36});
+export const position=p=>p.door?{x:p.x,z:p.z}:{x:p.x===0?0:Math.sign(p.x)*(Math.abs(p.x)+.5)*12,z:p.z*12};
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const mix=(a,b,u)=>({x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u});
+const minus=(a,b)=>({x:a.x-b.x,z:a.z-b.z});
+const cross=(a,b)=>a.x*b.z-a.z*b.x;
+const dot=(a,b)=>a.x*b.x+a.z*b.z;
+const clamp=t=>Math.max(0,Math.min(1,t));
+const pointKey=p=>Math.round(p.x*10000)+','+Math.round(p.z*10000);
+function project(p,{a,b}){
+ const v=minus(b,a),u=clamp(dot(minus(p,a),v)/(dot(v,v)||1));
+ const q=mix(a,b,u);
+ return {q,d:distance(p,q),u};
+}
+function intersection(s,t){
+ const v=minus(s.b,s.a),w=minus(t.b,t.a),r=minus(t.a,s.a),det=cross(v,w);
+ if(Math.abs(det)<1e-8)return;
+ const u=cross(r,w)/det,k=cross(r,v)/det;
+ if(u>=-1e-7&&u<=1.0000001&&k>=-1e-7&&k<=1.0000001)return mix(s.a,s.b,clamp(u));
+}
+function overlaps(s,t){
+ const v=minus(s.b,s.a),w=minus(t.b,t.a),length=distance(s.a,s.b);
+ if(Math.abs(cross(v,w))>.035*length*distance(t.a,t.b))return false;
+ if(Math.abs(cross(v,minus(t.a,s.a)))>1.8*length)return false;
+ const a=dot(v,minus(t.a,s.a))/length,b=dot(v,minus(t.b,s.a))/length;
+ return Math.min(length,Math.max(a,b))-Math.max(0,Math.min(a,b))>.25;
+}
+const edges=path=>path.slice(1).map((b,i)=>({a:path[i],b}));
+export function baseStreets(town){
+ const result=[],limit=gridRadius(town)*12;
+ function link(x,z,dx,dz){result.push({a:{x,z},b:{x:x+dx,z:z+dz}})}
+ for(const side of [-1,1]){
+  for(let x=12;x<=limit;x+=12)for(let z=-limit-6;z<limit+6;z+=6)link(side*x,z,0,6);
+  for(let z=6;z<limit;z+=12)for(let x=-limit-12;x<limit+12;x+=6)
+   if(z>=18||x< -12||x>=12)link(x,side*z,6,0);
+  for(let x=12;x<limit+12;x+=6)link(side*x,0,side*6,0);
+ }
+ for(const p of town.plots)if(p.kind==='avenue'){
+  const {x,z}=position(p);
+  for(const sign of [-1,1]){
+   link(x,z,0,sign*6);link(x,z,sign*6,0);
+   if(x===0)link(sign*6,z,sign*6,0);
+  }
+ }
+ return result;
+}
+const custom=t=>(t.roads||[]).flatMap(r=>edges(r.path));
+function nearest(point,segments){
+ let best;
+ for(const s of segments){
+  const hit=project(point,s);
+  if(!best||hit.d<best.d)best={...hit,...s};
+ }
+ return best;
+}
+export function snap(town,p){
+ const hit=nearest(p,baseStreets(town).concat(custom(town)));
+ return hit?.d<1.6?hit.q:p;
+}
+function rounded(points){
+ const path=[points[0]];
+ for(let i=1;i<points.length-1;i++){
+  const a=points[i-1],p=points[i],b=points[i+1];
+  const d=distance(a,p),e=distance(p,b),r=Math.min(4,d*.35,e*.35);
+  const start=mix(p,a,r/d),end=mix(p,b,r/e);
+  path.push(start);
+  for(let k=1;k<=6;k++){
+   const u=k/6;
+   path.push(mix(mix(start,p,u),mix(p,end,u),u));
+  }
+ }
+ path.push(points.at(-1));return path;
+}
+const inside=(t,p,pad)=>Math.abs(p.x)<=extent(t).x-pad&&Math.abs(p.z)<=extent(t).z-pad;
+const protectedArea=p=>Math.abs(p.x)<11&&Math.abs(p.z)<17;
+const occupied=t=>sites(t).filter(p=>!['vacant','avenue','player','home2','shop','vet','park','hotel'].includes(p.kind));
+export function roadProposal(t,points,curved=true){
+ if(points.length<2)return {error:'Укажи следующую точку'};
+ if(points.some(p=>!inside(t,p,1.8)))return {error:'За границей города'};
+ if(edges(points).some(s=>distance(s.a,s.b)<2.5))return {error:'Поставь точки чуть дальше друг от друга'};
+ const path=curved?rounded(points):points.slice(),line=edges(path),old=baseStreets(t).concat(custom(t));
+ const buildings=occupied(t).map(position);
+ let length=0,connected=false;
+ for(const [i,s] of line.entries()){
+  const d=distance(s.a,s.b);length+=d;
+  for(let j=0;j<=Math.ceil(d);j++)if(protectedArea(mix(s.a,s.b,j/Math.ceil(d))))return {error:'Обойди исторический центр'};
+  if(buildings.some(p=>project(p,s).d<5.05))return {error:'На пути здание'};
+  if(old.some(e=>overlaps(s,e))||line.slice(0,i).some(e=>overlaps(s,e)))return {error:'Здесь уже есть дорога'};
+  if(old.some(e=>intersection(s,e)||project(s.a,e).d<.001||project(s.b,e).d<.001))connected=true;
+ }
+ return {path,cost:Math.ceil(length*1.6),length,connected};
+}
+export function frontage(t,kind,point,skipId){
+ const streets=baseStreets(t).concat(custom(t)),hit=nearest(point,streets);
+ if(!hit||hit.d>12)return {error:'Выбери место ближе к дороге'};
+ const v=minus(hit.b,hit.a),len=distance(hit.a,hit.b);
+ const side=cross(v,minus(point,hit.q))<0?-1:1;
+ const normal={x:-side*v.z/len,z:side*v.x/len};
+ const site={kind,x:hit.q.x+normal.x*5.45,z:hit.q.z+normal.z*5.45,door:hit.q,angle:Math.atan2(-normal.x,-normal.z)};
+ if(!inside(t,site,4.2)||protectedArea(site))return {error:'Здесь нет места для здания'};
+ if(streets.some(s=>project(site,s).d<4.96))return {error:'Отступи от поворота или перекрёстка'};
+ if(occupied(t).some(p=>p.id!==skipId&&distance(position(p),site)<8.6))return {error:'Рядом уже стоит здание'};
+ return {site};
+}
+
+// Cut at exact intersections and entrance projections, keeping the saved polylines intact.
+export function network(t){
+ const base=baseStreets(t),all=base.concat(custom(t)),nodes=new Map(),junctions=[];
+ const cuts=all.map(s=>[s.a,s.b]);
+ for(let i=base.length;i<all.length;i++)for(let j=0;j<i;j++){
+  const p=intersection(all[i],all[j]);
+  if(p){cuts[i].push(p);cuts[j].push(p)}
+ }
+ for(const p of t.frontages||[]){
+  const i=all.findIndex(s=>project(p.door,s).d<.0001);
+  if(i>=0)cuts[i].push(p.door);
+ }
+ function node(p){
+  const k=pointKey(p);
+  if(!nodes.has(k))nodes.set(k,{x:p.x,z:p.z,edges:new Map()});
+  return nodes.get(k);
+ }
+ for(const [i,list] of cuts.entries()){
+  const start=all[i].a;
+  list.sort((a,b)=>distance(start,a)-distance(start,b));
+  let prev;
+  for(const p of list){
+   const n=node(p);
+   if(prev&&prev!==n){const d=distance(prev,n);prev.edges.set(n,d);n.edges.set(prev,d)}
+   prev=n;
+  }
+ }
+ for(const n of nodes.values())if(n.edges.size>=3)junctions.push({x:n.x,z:n.z});
+ const gates={vet:[12,12],hotel:[12,-12],shop:[-12,0],park:[0,-18]};
+ function entrance(p){
+  const gate=gates[p.kind],{x,z}=position(p);
+  return nodes.get(pointKey(p.door||(gate?{x:gate[0],z:gate[1]}:{x,z:z+(z===gridRadius(t)*12?-6:6)})));
+ }
+ function route(home,places){
+  const a=entrance(home);
+  if(!a)return null;
+  const ends=new Map(places.map(p=>[entrance(p),p]));
+  const pending=new Set([a]),dist=new Map([[a,0]]),prev=new Map();
+  while(pending.size){
+   let at;
+   for(const n of pending)if(!at||dist.get(n)<dist.get(at))at=n;
+   pending.delete(at);
+   if(ends.has(at)){
+    const path=[];
+    for(let n=at;n;n=prev.get(n))path.push({x:n.x,z:n.z});
+    return {path:path.reverse(),destination:ends.get(at),length:dist.get(at)};
+   }
+   for(const [n,cost] of at.edges){
+    const d=dist.get(at)+cost;
+    if(d<(dist.get(n)??Infinity)){dist.set(n,d);prev.set(n,at);pending.add(n)}
+   }
+  }
+  return null;
+ }
+ return {route,junctions};
+}
+export function sampleRoute(path,travel){
+ for(let i=1;i<path.length;i++){
+  const a=path[i-1],b=path[i],d=distance(a,b);
+  if(travel<=d||i===path.length-1)return {...mix(a,b,clamp(travel/d)),angle:Math.atan2(b.x-a.x,b.z-a.z)};
+  travel-=d;
+ }
+ return {...path[0],angle:0};
+}

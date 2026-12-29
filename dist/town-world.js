@@ -1,6 +1,7 @@
-import {requestFor} from './town.js?v=041';
+import {sites,position,extent,gridRadius,network,sampleRoute} from './streets.js?v=050';
+import {requestFor} from './town.js?v=050';
 import * as T from './vendor/three.module.js';
-import {makePrivateCity} from './private-city.js?v=041';
+import {makePrivateCity} from './private-city.js?v=050';
 
 // Original procedural geometry. The same vertex-coloured meshes are used by
 // WebGL and the CPU triangle renderer; no textures or proprietary city assets.
@@ -135,12 +136,7 @@ function serviceSite(b,p,seed,lite){
  return {labelY:h+1,blocked:footprintRect(0,-.55,5.9,4.4)};
 }
 
-function urbanVacant(b,t,seed,lite){
- t.box('#b4b6a8',0,.158,0,6.7,.026,6.7);t.box('#aab3a4',0,.174,0,6.3,.018,6.3);
- for(const side of [-1,1]){t.box('#cbc9b5',side*2.95,.191,0,.10,.016,5.95);t.box('#cbc9b5',0,.191,side*2.95,5.95,.016,.10)}
- b.box('#657a7c',0,.36,0,.085,.49,.085);b.box('#cfdbd7',0,.66,0,.92,.37,.12);b.box('#697f80',0,.66,.08,.62,.07,.04);b.box('#697f80',0,.66,.085,.07,.25,.04);
- if(!lite){b.box('#b6b8af',-3.42,.22,-3.3,.77,.20,.77);tree(b,-3.42,-3.3,.63,seed%4)}
-}
+
 function groundRect(b,c,x0,z0,x1,z1,y=.015,h=.035){const w=x1-x0,d=z1-z0;if(w>.001&&d>.001)b.box(c,(x0+x1)/2,y,(z0+z1)/2,w,h,d)}
 function roadRect(b,x0,z0,x1,z1){groundRect(b,'#546780',x0,z0,x1,z1,.017,.029)}
 function sidewalkRect(b,x0,z0,x1,z1){groundRect(b,'#c3c3b5',x0,z0,x1,z1,.063,.078)}
@@ -210,21 +206,18 @@ function coreBlocked(mesh,bounds){
 }
 
 export function buildTownScene(state){
- const town=state?.town,plots=town?.plots||[],radius=Number.isInteger(town?.radius)?town.radius:2,group=new T.Group();group.name='Карамельный город';const source=makePrivateCity();
+ const town=state?.town,plots=town?.plots||[],radius=Number.isInteger(town?.radius)?gridRadius(town):2,group=new T.Group();group.name='Карамельный город';const source=makePrivateCity();
  const core=source?.bounds?.clone()||CORE_FALLBACK_BOUNDS.clone(),center=core.getCenter(new T.Vector3()),spawn=[-3.30,.14,-3.15],focus=[center.x,1.1,center.z],distance=21,height=17.2;
  if(!source)return {ready:false,group,landmarks:[],coreLandmarks:[],coreBounds:core,bounds:core,walkBounds:core.clone(),walkY:.14,walkable:[],blocked:[],focus,distance,height,spawn};
  const terrain=batch(),bounds=citySurround(terrain,core,radius),walkable=[],blocked=coreBlocked(source.mesh,core),landmarks=[];
  // Keep exact original marker positions and link the reserved saved plot IDs.
  const coreLandmarks=source.landmarks.map(l=>({...l,position:l.position.slice(),plotId:plots.find(p=>CORE_ACTION[p.kind]===l.action)?.id}));landmarks.push(...coreLandmarks);
  source.mesh.name='original-owner-city-core';source.mesh.userData.coreCity=true;group.add(source.mesh);walkable.push(source.mesh);
- for(const p of plots){if(CORE_ACTION[p.kind])continue;const {x,z}=townPlotPosition(p),seed=hash(p.x,p.z),lite=Math.max(Math.abs(p.x),Math.abs(p.z))>2,b=batch(),t=offsetBatch(terrain,x,z),action=`city:lot:${p.id}`;urbanParcel(terrain,x,z,lite);
-  let y=1.25,label=p.kind==='vacant'?'Участок':p.resident?.name||'Дом жителя';if(p.kind==='vacant'){urbanVacant(b,t,seed,lite);b.box('#95cfa0',0,.19,0,6,.02,6)}else{const h=p.kind==='residence'?apartment(b,t,p,seed,lite):serviceSite(b,p,seed,lite);if(h){y=h.labelY;const r=h.blocked;blocked.push({minX:x+r.minX,maxX:x+r.maxX,minZ:z+r.minZ,maxZ:z+r.maxZ})}}
+ for(const p of plots){if(CORE_ACTION[p.kind]||p.kind==='vacant')continue;const {x,z}=townPlotPosition(p),seed=hash(p.x,p.z),lite=Math.max(Math.abs(p.x),Math.abs(p.z))>2,b=batch(),t=offsetBatch(terrain,x,z),action=`city:lot:${p.id}`;urbanParcel(terrain,x,z,lite);
+  let y=1.25,label=p.resident?.name||'Здание';{const h=p.kind==='residence'?apartment(b,t,p,seed,lite):serviceSite(b,p,seed,lite);if(h){y=h.labelY;const r=h.blocked;blocked.push({minX:x+r.minX,maxX:x+r.maxX,minZ:z+r.minZ,maxZ:z+r.maxZ})}}
   const m=attach(group,b,{x,z,action});if(m)m.name=`town-lot-${p.id}`;landmarks.push({label,position:[x,y,z],action,plotId:p.id});
  }
- // The logical reserved shop/home2/hotel plot locations are mapped into the
- // supplied urban core instead. Outside those edges, keep the land open as
- // paved public spaces with low planting, not duplicate service buildings.
- for(const p of plots){if(!CORE_ACTION[p.kind]||p.x===0)continue;const {x,z}=townPlotPosition(p),t=offsetBatch(terrain,x,z);path(t,0,0,8.1,8.1,'#bfc2b7',.12);for(let side of [-1,1]){t.box('#a5af9e',side*3.22,.142,-2.55,1.06,.054,1.06);const b=batch();tree(b,side*3.22,-2.55,.72,(p.x+p.z+6)%4);attach(group,b,{x,z})}}
+ district(group,town,bounds,terrain,blocked);
  const terrainMesh=attach(group,terrain);terrainMesh.name='new-district-roads';walkable.push(terrainMesh);
  const overviewSpan=Math.max(bounds.max.x-bounds.min.x,bounds.max.z-bounds.min.z);
  return {ready:true,group,landmarks,coreLandmarks,coreBounds:core,bounds,walkBounds:bounds.clone(),walkY:.14,walkable,blocked,focus,distance,height,overviewDistance:overviewSpan*.73,overviewHeight:overviewSpan*.60,spawn};
@@ -256,60 +249,7 @@ export function buildParkScene(){
  for(const [x,z] of [[-3.15,-4.20],[3.12,-4.24],[-4.97,2.10],[4.97,2.10],[-1.25,5.98],[1.25,5.98]])blocked.push(footprint(x,z,.42,.42));
  return {group,bounds,walkBounds:new T.Box3(new T.Vector3(-7.35,.14,-7.35),new T.Vector3(7.35,.14,7.35)),walkable,blocked,walkY:.15,landmarks:[{label:'Поиграть',position:[2.1,.70,1.34],action:'object:ball'}],focus:[0,.65,-.35],distance:15.5,height:8.4};
 }
-// Junctions every six world units, including the entrances halfway along a block.
-// No edge crosses the imported centre. Its services use perimeter access points.
-export function streetNetwork(town){
- const graph=new Map(),key=(x,z)=>x+','+z;
- function node(x,z){
-  const k=key(x,z);
-  if(!graph.has(k))graph.set(k,{x,z,edges:[]});
-  return graph.get(k);
- }
- function link(x,z,dx,dz){
-  const a=node(x,z),b=node(x+dx,z+dz);
-  a.edges.push(b);b.edges.push(a);
- }
- const limit=town.radius*12;
- for(let side of [-1,1]){
-  for(let x=12;x<=limit;x+=12)
-   for(let z=-limit;z<limit;z+=6)link(side*x,z,0,6);
-  for(let z=6;z<limit;z+=12){
-   for(let x=-limit-6;x<limit+6;x+=6)
-    if(z>=18||x< -12||x>=12)link(x,side*z,6,0);
-  }
-  for(let x=12;x<limit+6;x+=6)link(side*x,0,side*6,0);
- }
- for(const p of town.plots)if(p.kind==='avenue'){
-  const {x,z}=townPlotPosition(p);
-  for(const sign of [-1,1]){
-   link(x,z,0,sign*6);
-   link(x,z,sign*6,0);
-   if(x===0)link(sign*6,z,sign*6,0);
-  }
- }
- const gates={vet:[12,12],hotel:[12,-12],shop:[-12,0],park:[0,-18]};
- function entrance(p){
-  if(gates[p.kind])return graph.get(gates[p.kind].join(','));
-  const {x,z}=townPlotPosition(p);
-  return graph.get(key(x,z+(z===limit?-6:6)));
- }
- return function route(home,places){
-  const a=entrance(home);
-  if(!a)return null;
-  const ends=new Map(places.map(p=>[entrance(p),p]));
-  const queue=[a],prev=new Map([[a,null]]);
-  for(const at of queue){
-   if(ends.has(at)){
-    const path=[];
-    for(let n=at;n;n=prev.get(n))path.push({x:n.x,z:n.z});
-    return {path:path.reverse(),destination:ends.get(at)};
-   }
-   for(const next of at.edges)if(!prev.has(next)){prev.set(next,at);queue.push(next)}
-  }
-  return null;
- };
-}
-
+export function streetNetwork(town){return network(town).route}
 export function addStreetLife(group,town){
  outskirts(group,town);
  const moving=[];
@@ -321,9 +261,9 @@ export function addStreetLife(group,town){
   }
   return attach(group,b);
  }
- const route=streetNetwork(town);
+ const route=streetNetwork(town),all=sites(town);
  let routeNumber=0;
- for(const p of town.plots.filter(p=>p.resident).slice(0,16)){
+ for(const p of all.filter(p=>p.resident).reverse().slice(0,20)){
   const trip={home:p,visits:-1,car:null};
   const number=routeNumber++;
   moving.push(time=>{
@@ -331,57 +271,132 @@ export function addStreetLife(group,town){
     trip.visits=p.visits||0;
     const job=requestFor(town,p,0);
     const alt={clinic:'vet',market:'shop',garden:'park',inn:'hotel'}[job.kind];
-    const found=route(p,town.plots.filter(q=>q.kind===job.kind||q.kind===alt));
-    trip.path=found?.path;
+    const found=route(p,all.filter(q=>q.kind===job.kind||q.kind===alt));
+    trip.path=found?.path;trip.length=found?.length;
     if(trip.path?.length>1){
      trip.car??=vehicle(['#ff7667','#f7be46','#38b9da','#fff8eb'][number%4]);
      trip.car.userData.cityAction='city:lot:'+p.id;
     }
    }
-   const {car,path}=trip;
-   if(!car)return;
-   car.visible=path?.length>1;
-   if(!car.visible)return;
-   const length=path.length-1,period=length+1.6;
-   const elapsed=(time*.56+hash(p.x,p.z)%19)%(2*period);
-   const inbound=elapsed>=period,step=Math.min(length-.0001,elapsed%period);
-   const index=inbound?length-Math.floor(step):Math.floor(step);
-   const a=path[index],b=path[index+(inbound?-1:1)],t=step%1;
-   const dx=b.x-a.x,dz=b.z-a.z;
-   car.rotation.y=Math.atan2(dx,dz);
-   car.position.set(a.x+dx*t+dz*.068,.12,a.z+dz*t-dx*.068);
-  });
+  const {car,path}=trip;
+  if(!car)return;
+  car.visible=path?.length>1;
+  if(!car.visible)return;
+  const length=trip.length,period=length+7;
+  const elapsed=(time*3.4+seed%53)%(2*period);
+  const inbound=elapsed>=period,step=Math.min(length,elapsed%period);
+  const at=sampleRoute(path,inbound?length-step:step);
+  car.rotation.y=at.angle+(inbound?Math.PI:0);
+  car.position.set(at.x+Math.cos(car.rotation.y)*.41,.2,at.z-Math.sin(car.rotation.y)*.41);
+ });
 
-  const {x,z}=townPlotPosition(p),b=batch(),seed=hash(p.x,p.z);
+  const {x,z}=position(p),b=batch(),seed=hash(p.x,p.z);
   b.cyl(['#fa865c','#5a7cff','#18aba3'][seed%3],0,.81,0,.19,.54,.19);
   b.ellLow('#ffcd98',0,1.25,0,.18,.21,.18);b.ellLow('#663b36',0,1.38,0,.2,.13,.2);
   for(const i of [-1,1])b.box('#354767',.09*i,.4,0,.12,.44,.14);
   b.ellLow('#c18145',.45,.39,.45,.16,.17,.27);b.ellLow('#ffe8ba',.45,.56,.67,.15,.15,.15);
   for(const i of [-1,1])b.cone('#965632',.45+.09*i,.71,.67,.066,.15,.066);
   const m=attach(group,b,{action:'city:lot:'+p.id});
-  moving.push(t=>{const a=t*.52+seed%9;m.position.set(x+Math.sin(a)*3.5,.035*Math.abs(Math.sin(t*7)),z+4.46);m.rotation.y=Math.cos(a)>0?Math.PI/2:-Math.PI/2});
+  moving.push(t=>{const a=t*.52+seed%9;const angle=p.angle||0,dx=Math.sin(a)*3.05,dz=p.door?3.5:4.46;
+   m.position.set(x+Math.cos(angle)*dx+Math.sin(angle)*dz,.035*Math.abs(Math.sin(t*7)),z+Math.cos(angle)*dz-Math.sin(angle)*dx);m.rotation.y=angle+(Math.cos(a)>0?Math.PI/2:-Math.PI/2)});
  }
- return time=>{for(const move of moving)move(time)};
+ let courier,journey;
+ return time=>{
+  for(const move of moving)move(time);
+  const job=town.delivery;
+  if(job!==journey){
+   if(courier){group.remove(courier);courier.traverse(m=>m.geometry?.dispose());courier=null}
+   journey=job;
+   if(job){
+    const b=batch();
+    ribbon(b,job.path,.30,.32,'#ffb229');
+    const end=job.path.at(-1);
+    b.cyl('#ff9944',end.x,.38,end.z,1,.16,1);
+    courier=attach(group,b);
+    const car=vehicle('#ff673b');
+    car.scale.setScalar(1.45);courier.add(car);
+    car.userData.cityAction='city:lot:'+job.homeId;
+   }
+  }
+  if(!courier)return;
+  const v=courier.children[0],at=sampleRoute(job.path,Math.max(0,Math.min(1,(Date.now()-job.start)/(job.finish-job.start)))*job.length);
+  v.position.set(at.x,.29,at.z);v.rotation.y=at.angle;
+ };
+
+
 }
 
-// One draw call for every plot highlight together, even on an expanded map.
-export function planSurface(town,ids){
- const selected=new Set(ids),b=batch();
- for(const p of town.plots){
-  if(p.kind!=='vacant'&&!selected.has(p.id))continue;
-  const {x,z}=townPlotPosition(p),chosen=selected.has(p.id);
-  b.box(chosen?'#ffae22':'#47e8ce',x,chosen?.36:.24,z,chosen?8:6,.05,chosen?8:6);
-  if(!chosen){
-   b.box('#ffffff',x,.29,z,.45,.04,2.5);
-   b.box('#ffffff',x,.29,z,2.5,.04,.45);
-  }
+function ribbon(b,path,width,y,color,h=.035){
+ for(let i=1;i<path.length;i++){
+  const a=path[i-1],c=path[i],dx=c.x-a.x,dz=c.z-a.z;
+  b.box(color,(a.x+c.x)/2,y,(a.z+c.z)/2,width,h,Math.hypot(dx,dz)+.015,0,Math.atan2(dx,dz),0);
  }
- const mesh=b.mesh();
- if(mesh)mesh.name='project-overlay';
- return mesh;
+ for(const p of path)b.cyl(color,p.x,y,p.z,width/2,h,width/2);
 }
+function street(b,path,preview=false){
+ ribbon(b,path,3.15,.095,preview?'#edffff':'#e5d7bf',.14);
+ ribbon(b,path,2.25,.17,preview?'#00badb':'#43546d');
+ let d=1;
+ for(let i=1;i<path.length;i++){
+  const a=path[i-1],c=path[i],dx=c.x-a.x,dz=c.z-a.z,len=Math.hypot(dx,dz);
+  for(;d<len;d+=2.35)b.box('#ffedac',a.x+dx*d/len,.202,a.z+dz*d/len,.085,.018,.82,0,Math.atan2(dx,dz),0);
+  d-=len;
+ }
+}
+function frontageMesh(group,p,preview=false){
+ const b=batch(),seed=hash(Math.round(p.x),Math.round(p.z));
+ b.box(preview?'#00cdd3':'#e2d5b9',0,.06,0,6.6,.15,6.6);
+ b.box('#95cd83',0,.143,0,6.2,.03,6.2);
+ b.box('#e9d8bd',0,.15,4,1.3,.04,2.05);
+ if(p.kind==='residence')apartment(b,b,p,seed,false);
+ else serviceSite(b,p,seed,false);
+ const m=attach(group,b,{x:p.x,z:p.z,action:'city:lot:'+p.id});
+ m.rotation.y=p.angle;m.scale.set(.77,.85,.77);
+ return m;
+}
+function district(group,town,bounds,terrain,blocked){
+ const {x,z}=extent(town),u=bounds.max.x,v=bounds.max.z;
+ for(const side of [-1,1]){
+  terrain.box('#94cd88',side*(x+u)/2,-.12,0,x-u,.22,2*z);
+  terrain.box('#94cd88',0,-.12,side*(v+z)/2,2*u,.22,z-v);
+ }
+ bounds.max.x=x;bounds.min.x=-x;bounds.max.z=z;bounds.min.z=-z;
+ const b=batch();
+ for(const r of town.roads||[])street(b,r.path);
+ if(town.roads?.length){
+  const intersections=network(town).junctions;
+  for(const p of intersections){
+   if(!town.roads.some(r=>r.path.some((q,i)=>{
+    if(!i)return false;
+    const a=r.path[i-1],d=(x,y)=>Math.hypot(x.x-y.x,x.z-y.z);
+    return d(p,a)+d(p,q)<d(a,q)+.001;
+   })))continue;
+   b.cyl('#43546d',p.x,.21,p.z,1.45,.035,1.45);
+   b.cyl('#ffdc73',p.x,.237,p.z,.23,.025,.23);
+  }
+  attach(group,b);
+ }
+ for(const p of town.frontages||[]){
+  frontageMesh(group,p);blocked.push(footprintRect(p.x,p.z,5.6,5.6));
+ }
+}
+export function designLayer(tool){
+ const group=new T.Group(),b=batch(),plan=tool.plan;
+ if(tool.kind==='avenue'){
+  if(plan?.path)street(b,plan.path,true);
+  for(const p of tool.points)b.cyl('#ffbd39',p.x,.35,p.z,.68,.26,.68);
+ }else if(plan?.site){
+  const p=plan.site;
+  frontageMesh(group,{...p,level:1},true);
+  b.cyl('#00f3f5',p.x,.19,p.z,4.2,.06,4.2);
+  b.cyl('#ffbb38',p.door.x,.34,p.door.z,.58,.22,.58);
+ }
+ attach(group,b);
+ return group;
+}
+
 function outskirts(group,town){
- const b=batch(),width=(town.radius+1)*12,depth=width-6;
+ const b=batch(),width=extent(town).x,depth=extent(town).z;
  for(const side of [-1,1]){
   b.box('#79c699',side*(width+6),-.41,0,12,.69,depth*2);
   b.box('#9bce83',0,-.41,side*(depth+6),width*2+24,.69,12);

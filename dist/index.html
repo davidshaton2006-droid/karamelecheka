@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1"><meta name="theme-color" content="#2479ae"><meta name="apple-mobile-web-app-capable" content="yes"><title>Карамелечка — город питомцев</title><link rel="icon" href="icon.svg"><link rel="manifest" href="manifest.json?v=041"><link rel="stylesheet" href="style.css?v=041"><link rel="stylesheet" href="gameplay.css?v=041"></head>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1"><meta name="theme-color" content="#2479ae"><meta name="apple-mobile-web-app-capable" content="yes"><title>Карамелечка — город питомцев</title><link rel="icon" href="icon.svg"><link rel="manifest" href="manifest.json?v=050"><link rel="stylesheet" href="style.css?v=050"><link rel="stylesheet" href="gameplay.css?v=050"></head>
 <body><main id="game">
 <section class="stage" id="stage">
 <div id="world" aria-label="Трёхмерная игровая сцена"></div>
@@ -7,10 +7,10 @@
 <div class="scene-top"><button class="location-button" data-go="city"><span data-icon="map"></span><span id="sceneTag">ДОМ 1</span></button><div class="weather" id="weather"><span data-icon="sun"></span><span>День 1</span></div></div>
 <section class="pet-panel" id="petPanel"></section>
 <div class="scene-info"><h2 id="sceneTitle">Мой дом</h2><p id="sceneHint">Коснись питомца или предмета</p></div>
-<div id="markers" class="markers"></div><div id="effects"></div>
+<button id="dispatchHint" data-action="dispatchMenu" hidden></button><div id="markers" class="markers"></div><div id="effects"></div>
 <div id="gesture" class="gesture" hidden><div class="gesture-row"><span id="gestureIcon"></span><div class="gesture-label"><div id="gestureTitle"></div><div id="gestureText"></div></div><button id="cancelGesture" aria-label="Отменить действие"><span data-icon="x"></span></button></div><progress id="gestureProgress" max="100" value="0"></progress></div>
 <div class="scene-controls"><button class="mapZoom" data-action="zoomIn" aria-label="Приблизить">+</button><button class="mapZoom" data-action="zoomOut" aria-label="Отдалить">−</button><button id="zoom" aria-label="Приблизить питомца"><span data-icon="focus"></span></button><button id="cameraLeft" aria-label="Повернуть влево"><span data-icon="rotateLeft"></span></button><button id="cameraRight" aria-label="Повернуть вправо"><span data-icon="rotateRight"></span></button></div>
 <div id="toolCursor" class="toolCursor" hidden></div></section>
 <section id="context" class="context"></section>
 <nav class="nav"><button data-go="home" class="active"><span data-icon="house"></span><span>Дом</span></button><button data-go="city"><span data-icon="map"></span><span>Город</span></button><button data-tab="pets"><span data-icon="paw"></span><span>Питомцы</span></button><button data-tab="tasks"><span data-icon="tasks"></span><span>Задания</span></button><button data-tab="games"><span data-icon="blocks"></span><span>Игры</span></button></nav>
-</main><div id="modal" class="modal" hidden><section class="sheet" role="dialog" aria-modal="true"><div class="sheet-handle"></div><div class="sheet-heading"><h2 id="modalTitle"></h2><button id="close" aria-label="Закрыть"><span data-icon="x"></span></button></div><div id="modalContent"></div></section></div><div id="toast" role="status"></div><script type="module" src="game.js?v=041"></script></body></html>
+</main><div id="modal" class="modal" hidden><section class="sheet" role="dialog" aria-modal="true"><div class="sheet-handle"></div><div class="sheet-heading"><h2 id="modalTitle"></h2><button id="close" aria-label="Закрыть"><span data-icon="x"></span></button></div><div id="modalContent"></div></section></div><div id="toast" role="status"></div><script type="module" src="game.js?v=050"></script></body></html>

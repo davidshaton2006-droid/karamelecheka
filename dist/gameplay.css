@@ -114,3 +114,18 @@
 #game .pet-panel{width:186px;max-width:60vw}
 #game .pet-panel .name :is(h3,p){max-width:120px}
 #game .pet-panel .name h3{font-size:14px}
+/* Street designer */
+.draft{max-width:640px;margin:auto;padding:3px 0 6px}
+.draft>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:2px 6px;font-size:13px}
+.draft span{font-size:12px;color:#395b76;text-align:right}
+.draft .buildbar{min-height:48px;display:flex;gap:4px}
+.draft .buildbar button{padding:7px 8px;min-height:42px;font-size:12px;flex:auto;line-height:1.15;touch-action:manipulation}
+.draft button[aria-pressed=true]{background:#c9f3e7;color:#106050}
+#dispatchHint{position:absolute;top:calc(65px + var(--safe-top));left:calc(12px + var(--safe-left));z-index:5;min-height:42px;border-radius:20px;padding:9px 16px;font-weight:800;font-size:13px;color:white;background:linear-gradient(120deg,#0c699c,#008579);box-shadow:0 3px 8px #183d5a40}
+#dispatchHint[hidden],.building #dispatchHint,.building #zoom{display:none!important}
+#dispatchHint:before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#ffde71;margin-right:8px}
+@media (max-width:365px){.draft .buildbar button{padding:5px;font-size:11px}}
+@media (orientation:landscape) and (max-height:550px){
+ .draft>div:first-child,.draft .buildbar{flex-direction:column}
+ .draft .buildbar button{width:100%}.draft span{text-align:center}
+}

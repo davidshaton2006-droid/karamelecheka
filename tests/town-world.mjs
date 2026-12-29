@@ -41,13 +41,13 @@ function census(scene){let meshes=0,triangles=0,vertices=0;
 function verifyTown(){
  const scene=buildTownScene(state),stats=census(scene);
  assert.equal(scene.ready,true);
- assert.equal(scene.landmarks.length,state.town.plots.length);
- assert.equal(new Set(scene.landmarks.map(l=>l.plotId)).size,state.town.plots.length);
+ const occupied=state.town.plots.filter(p=>p.kind!=='vacant');assert.equal(scene.landmarks.length,occupied.length);
+ assert.equal(new Set(scene.landmarks.map(l=>l.plotId)).size,occupied.length);
  assert.deepEqual(scene.coreLandmarks.map(l=>[l.action,l.position]),expectedCore);
  assert.deepEqual(scene.coreBounds.min.toArray(),[-9.5400390625,-.5322265625,-12.291015625]);
  assert.deepEqual(scene.coreBounds.max.toArray(),[9.5751953125,5.353515625,12.3837890625]);
  for(const a of required)assert.equal(scene.landmarks.filter(m=>m.action===a).length,1,'one original destination '+a);
- for(const p of state.town.plots){
+ for(const p of occupied){
   const action=plotAction[p.kind]??'city:lot:'+p.id,marker=scene.landmarks.find(m=>m.plotId===p.id);
   assert.ok(marker,'missing saved plot '+p.id);assert.equal(marker.action,action);
   if(!plotAction[p.kind]){const {x,z}=townPlotPosition(p);assert.equal(marker.position[0],x);assert.equal(marker.position[2],z);}
@@ -73,7 +73,7 @@ function verifyTown(){
   const b=new T.Box3().setFromObject(o);
   assert.equal(overlapsXZ(b),false,'extension parcel must not cover an original building: '+o.name);
  });
- assert.equal(satellites,state.town.plots.length-required.length);
+ assert.equal(satellites,occupied.length-required.length);
  const terrain=scene.group.getObjectByName('new-district-roads');assert.ok(terrain,'extension road mesh present');
  const p=terrain.geometry.attributes.position,ind=terrain.geometry.index;
  // The only allowed geometry spanning the core below its lowest point is the
@@ -97,7 +97,7 @@ assert.equal(requests,7,'rebuilding and expanding the city does not refetch the 
 const park=buildParkScene(),parkStats=census(park);assert.ok(park.landmarks.some(x=>x.action==='object:ball'));assert.ok(park.walkBounds.max.x>park.walkBounds.min.x);assert.ok(parkStats.triangles<20000);
 console.log(`Restored core + extension: 25 plots ${start.triangles} tris/${start.meshes} meshes; full ${state.town.plots.length} plots ${full.triangles} tris/${full.meshes} meshes; park ${parkStats.triangles} tris. Original fingerprints, six landmarks, asynchronous loading and nonoverlap OK.`);
 
-import {streetNetwork,addStreetLife,planSurface} from '../dist/town-world.js';
+import {streetNetwork,addStreetLife,designLayer} from '../dist/town-world.js';
 import {createTown,develop,pave} from '../dist/town.js';
 const roadState={town:createTown(),coins:2000};
 const houses=roadState.town.plots.filter(p=>p.resident);
@@ -114,7 +114,7 @@ const before=streetNetwork(roadState.town)(origin,[target]);
 assert.ok(pave(roadState,'plot:-1:-1','plot:-1:-1').ok);
 const after=streetNetwork(roadState.town)(origin,[target]);
 assert.ok(after.path.length<=before.path.length);
-const surface=planSurface(roadState.town,[target.id]);
+const surface=designLayer({kind:'avenue',points:[{x:10,z:42},{x:19,z:48}]}).children[0];
 assert.ok(surface.isMesh&&surface.geometry.attributes.position.count>0);
 const streets=new T.Group(),advance=addStreetLife(streets,roadState.town);
 advance(1);const initial=streets.children.map(o=>o.position.clone());advance(2);
@@ -129,3 +129,21 @@ function streetPlanTest(){
  return [old,distance()];
 }
 assert.deepEqual(shortcut,[12,10]);
+
+import {construct,design,startTrip,dispatchOptions} from '../dist/town.js';
+const freshCity={town:createTown(),coins:5000};
+const draw={kind:'avenue',points:[{x:36,z:0},{x:59,z:0},{x:59,z:-13}],curved:true};
+const ghost=designLayer({...draw,plan:design(freshCity.town,draw)});
+assert(ghost.children.length);
+assert(construct(freshCity,draw).ok);
+const clinicTool={kind:'clinic',point:{x:46,z:7}};
+assert(designLayer({...clinicTool,plan:design(freshCity.town,clinicTool)}).children.length===2);
+assert(construct(freshCity,clinicTool).ok);
+assert(construct(freshCity,{kind:'residence',point:{x:46,z:-7}}).ok);
+const expanded=buildTownScene(freshCity);
+assert(expanded.group.getObjectByProperty('name','town-lot-site-1')||expanded.group.children.some(m=>m.userData.cityAction==='city:lot:site-1'));
+const run=addStreetLife(expanded.group,freshCity.town);
+startTrip(freshCity.town,dispatchOptions(freshCity.town)[0].homeId,Date.now());
+run(3);run(4);
+assert.ok(census(expanded).triangles>100000);
+console.log('Free district, ghost road, buildings, courier and city traffic geometry OK');

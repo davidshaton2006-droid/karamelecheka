@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.js';
-import {icon,actionIcon} from './icons.js?v=041';
-import * as petModels from './pet-models.js?v=041';
+import {icon,actionIcon} from './icons.js?v=050';
+import * as petModels from './pet-models.js?v=050';
 const {detailedAnimal,animateDetail,reactPet}=petModels;
-import {buildTownScene,buildParkScene,addStreetLife,townPlotPosition,planSurface} from './town-world.js?v=041';
+import {buildTownScene,buildParkScene,addStreetLife,townPlotPosition,designLayer} from './town-world.js?v=050';
 const matCache=new Map(), sphereGeo=new T.SphereGeometry(1,32,24), boxGeo=new T.BoxGeometry(1,1,1), cylinderGeo=new T.CylinderGeometry(1,1,1,24);
 const mat=(c,rough=.8)=>{let k=c+':'+rough;if(!matCache.has(k))matCache.set(k,new T.MeshStandardMaterial({color:c,roughness:rough}));return matCache.get(k)};
 const put=(g,geo,c,x,y,z,sx,sy,sz)=>{let m=new T.Mesh(geo,mat(c));m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=false;m.receiveShadow=false;g.add(m);return m};
@@ -174,7 +174,7 @@ export class World{
     const outskirts=box(g,'#56bbd8',0,-1,0,900,.4,900);
     outskirts.userData.landscape=true;
     this.streetLife=addStreetLife(g,s.town);
-    this.lots=s.town.plots.filter(p=>!town.coreLandmarks.some(l=>l.plotId===p.id)).map(p=>({...townPlotPosition(p),id:p.id}));
+    this.lots=s.town.plots.filter(p=>p.kind!=='vacant'&&!town.coreLandmarks.some(l=>l.plotId===p.id)).map(p=>({...townPlotPosition(p),id:p.id}));
     for(const l of town.coreLandmarks)this.label(l.label,...l.position,l.action);
     const p=s.pets.find(p=>p.id===s.active&&!p.missing&&p.location!=='hotel');
     if(p&&town.ready!==false){const a=animal(p),[x,y,z]=town.spawn;a.scale.multiplyScalar(.36);a.position.set(x,y,z);a.rotation.y=.12;g.add(a);const sh=contactShadow(g,x,z,.19);sh.scale.setScalar(.36);this.pets.push({a,p,x,z,shadow:sh,shadowScale:.36});this.label(p.name,x,.90,z+.18,'pet:'+p.id)}
@@ -296,13 +296,17 @@ export class World{
   this.ball.userData.flight={t:performance.now(),from,to:target,actor,back,phase:'chase',done};
   reactPet(actor,'ball',performance.now(),.85);return true;
  }
- showPlan(town,ids){
-  this.hidePlan();this.planLayer=planSurface(town,ids);
-  if(this.planLayer)this.group.add(this.planLayer);
+ groundAt(e){
+  const hit=new T.Vector3();
+  if(!this.cameraReady||!this.rayAt(e).ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-.14),hit))return null;
+  return {x:hit.x,z:hit.z};
+ }
+ showPlan(tool){
+  this.hidePlan();this.planLayer=designLayer(tool);this.group.add(this.planLayer);
   this.lastCityFrame='';
  }
  hidePlan(){
-  if(this.planLayer){this.group.remove(this.planLayer);this.planLayer.geometry.dispose()}
+  if(this.planLayer){this.group.remove(this.planLayer);this.planLayer.traverse(o=>o.geometry?.dispose())}
   this.planLayer=null;this.lastCityFrame='';
  }
  cancelFetch(){

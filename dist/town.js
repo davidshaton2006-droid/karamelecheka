@@ -1,3 +1,4 @@
+import {sites,position,frontage,roadProposal,network,extent} from './streets.js?v=050';
 // Additive, deterministic town state. NPC residents are NOT player-owned pets:
 // their lifecycle does not feed into the player's care, quests, or coin rewards.
 // Coordinates are persistent keys and independent of the renderer's world origin.
@@ -97,6 +98,7 @@ export function normalizeTown(input) {
   if(input.version!==undefined&&input.version!==TOWN_SCHEMA_VERSION)return incompatible();
   if(integer(input.radius)&&input.radius>MAX_TOWN_RADIUS)return incompatible();
 
+  if(!validDistrict(input))return incompatible();
   const sources=Array.isArray(input.plots)?input.plots:[];
   let repaired=!integer(input.radius)||input.radius<START_TOWN_RADIUS||!Array.isArray(input.plots);
   let radius=integer(input.radius)?Math.max(START_TOWN_RADIUS,input.radius):START_TOWN_RADIUS;
@@ -211,7 +213,7 @@ export function townStats(state) {
   const town=ensureTown(state);
   if(!town)return null;
   let residences=0,vacant=0,residents=0,pets=0;
-  for(const plot of town.plots){
+  for(const plot of sites(town)){
     if(plot.kind==='vacant')vacant++;
     if(plot.kind==='residence'){
       residences++;
@@ -247,7 +249,7 @@ export function develop(s,id,kind){
  return {ok:true,cost};
 }
 export function upgradeLot(s,id){
- const lot=mutableTown(s)?.plots.find(p=>p.id===id);
+ const t=mutableTown(s),lot=t&&sites(t).find(p=>p.id===id);
  if(!lot||!Object.hasOwn(projects,lot.kind))return fail('invalid-plot');
  const cost=60*lot.level;
  if(s.coins<cost)return fail('insufficient-coins',cost);
@@ -274,11 +276,11 @@ const errands=[
 ];
 export function requestFor(town,p,now){
  const cycle=Number.isSafeInteger(p.visits)?p.visits:0;
- const [kind,text,verb]=errands[wrap(p.x*3+p.z+cycle,errands.length)];
+ const [kind,text,verb]=errands[wrap(Math.round(p.x*3+p.z)+cycle,errands.length)];
  const types=[kind,({clinic:'vet',market:'shop',garden:'park',inn:'hotel'})[kind]];
  let best=0,road=0,hall=0;
- for(const site of town.plots){
-  const d=Math.abs(site.x-p.x)+Math.abs(site.z-p.z);
+ for(const site of sites(town)){
+  const a=position(site),b=position(p),d=Math.round(Math.hypot(a.x-b.x,a.z-b.z)/12);
   if(types.includes(site.kind))best=Math.max(best,site.level*4+Math.max(0,5-d));
   if(site.kind==='avenue'&&d<=1)road+=site.level;
   if(site.kind==='hall')hall+=site.level;
@@ -288,7 +290,7 @@ export function requestFor(town,p,now){
   interval:Math.max(30000,120000-15000*road)};
 }
 export function serve(s,id,now){
- const town=mutableTown(s),p=town?.plots.find(p=>p.id===id);
+ const town=mutableTown(s),p=town&&sites(town).find(p=>p.id===id);
  if(!p?.resident||!Number.isFinite(now))return null;
  const job=requestFor(town,p,now);
  if(!job.available||job.wait)return null;
@@ -341,11 +343,12 @@ export function pave(s,start,end){
 // Accrue at the old rate before changing land use. Only complete minutes pay.
 export function budget(town,now){
  let income=0,maintenance=0;
- for(const p of town.plots){
+ for(const p of sites(town)){
   if(p.kind==='residence')income+=2*p.level;
   else if(p.kind==='market'||p.kind==='inn')income+=3*p.level;
   else if(Object.hasOwn(projects,p.kind))maintenance+=p.level;
  }
+ maintenance+=Math.ceil((town.roads||[]).reduce((n,r)=>n+r.length,0)/45);
  const net=Math.max(0,income-maintenance);
  const last=Number.isSafeInteger(town.accountedAt)?town.accountedAt:now;
  const minutes=Math.floor(Math.max(0,now-last)/60000);
@@ -353,4 +356,94 @@ export function budget(town,now){
  town.bank=bank+Math.min(60,minutes)*net;
  town.accountedAt=last+minutes*60000;
  return {income,maintenance,net,bank:town.bank};
+}
+
+function validDistrict(t){
+ const area=extent(t),within=p=>record(p)&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&Math.abs(p.x)<=area.x&&Math.abs(p.z)<=area.z;
+ if(t.gridRadius!==undefined&&(!integer(t.gridRadius)||t.gridRadius<2||t.gridRadius>t.radius))return false;
+ if(t.roads!==undefined&&(!Array.isArray(t.roads)||!t.roads.every(r=>record(r)&&Array.isArray(r.path)&&r.path.length>=2&&r.path.every((p,i)=>within(p)&&(!i||p.x!==r.path[i-1].x||p.z!==r.path[i-1].z))&&Number.isFinite(r.length)&&r.length>0)))return false;
+ if(t.completedTrips!==undefined&&(!integer(t.completedTrips)||t.completedTrips<0))return false;
+ if(t.delivery!==undefined){
+  const j=t.delivery;
+  if(!record(j)||![j.pet,j.title,j.vehicle,j.homeId,j.source].every(name)||
+    ![j.start,j.finish,j.length,j.seconds].every(Number.isFinite)||j.finish<=j.start||
+    !positiveLevel(j.reward)||j.reward>50||!Array.isArray(j.path)||j.path.length<2||!j.path.every(within))return false;
+ }
+ const seen=new Set();
+ if(t.frontages!==undefined){
+  if(!Array.isArray(t.frontages))return false;
+  for(const p of t.frontages){
+   if(!within(p)||!within(p.door)||!Number.isFinite(p.angle)||!positiveLevel(p.level)||!Object.hasOwn(projects,p.kind)||p.kind==='avenue'||!/^site-\d+$/.test(p.id)||seen.has(p.id))return false;
+   if(p.kind==='residence'&&(!name(p.resident?.name)||!name(p.resident?.pet?.name)||!['cat','dog'].includes(p.resident.pet.species)))return false;
+   seen.add(p.id);
+  }
+ }
+ return true;
+}
+export function design(town,tool){
+ if(tool.kind==='avenue')return roadProposal(town,tool.points,tool.curved);
+ if(!tool.point||!Object.hasOwn(projects,tool.kind))return {error:'Коснись земли рядом с дорогой'};
+ const result=frontage(town,tool.kind,tool.point,tool.move);
+ return {...result,cost:tool.move?0:projects[tool.kind][2]};
+}
+export function construct(s,tool){
+ const t=mutableTown(s);
+ if(!t)return fail('invalid-state');
+ const plan=design(t,tool);
+ if(plan.error)return fail('invalid-plot');
+ if(s.coins<plan.cost)return fail('insufficient-coins',plan.cost);
+ if(plan.path){
+  (t.roads??=[]).push({path:plan.path.map(({x,z})=>({x,z})),length:plan.length});
+ }else{
+  const old=tool.move&&sites(t).find(p=>p.id===tool.move);
+  if(tool.move&&old?.kind!==tool.kind)return fail('invalid-plot');
+  const list=t.frontages??=[];
+  let serial=list.length+1;
+  while(list.some(p=>p.id==='site-'+serial))serial++;
+  const p={level:1,...old,...plan.site,id:old?.door?old.id:'site-'+serial};
+  if(!old&&p.kind==='residence'){
+   const r=residentAt(serial,serial*5);
+   r.id='family-'+serial;r.pet.id='friend-'+serial;p.resident=r;
+  }
+  if(old?.door)list.splice(list.indexOf(old),1);
+  else if(old)t.plots[t.plots.indexOf(old)]=plotAt(old.x,old.z,false);
+  list.push(p);
+ }
+ s.coins-=plan.cost;s.town=t;
+ return {ok:true,cost:plan.cost};
+}
+
+const calls=[
+ ['clinic','vet','Осмотр на дому','Ветврач'],
+ ['market','shop','Доставка корма','Зоокурьер'],
+ ['garden','park','На прогулку','Зоотакси'],
+ ['inn','hotel','Встреча после поездки','Зоотакси']
+];
+export function dispatchOptions(t){
+ const route=network(t).route,all=sites(t),homes=all.filter(p=>p.resident);
+ const turn=t.completedTrips||0,options=[];
+ for(let i=0;i<homes.length&&options.length<3;i++){
+  const home=homes[(turn+i)%homes.length];
+  const [kind,central,title,vehicle]=calls[(turn+i)%calls.length];
+  const trip=route(home,all.filter(p=>p.kind===kind||p.kind===central));
+  if(!trip||trip.length<.1)continue;
+  const seconds=Math.max(4,Math.ceil(trip.length/5));
+  options.push({homeId:home.id,pet:home.resident.pet.name,title,vehicle,seconds,source:trip.destination.kind,
+   path:trip.path.reverse(),length:trip.length,reward:20+Math.min(16,trip.destination.level*4)+Math.max(0,14-seconds)});
+ }
+ return options;
+}
+export function startTrip(t,id,now){
+ if(t.delivery||!Number.isFinite(now))return false;
+ const option=dispatchOptions(t).find(j=>j.homeId===id);
+ if(!option)return false;
+ t.delivery={...option,start:now,finish:now+option.seconds*1000};return true;
+}
+export function finishTrip(t,now){
+ const job=t.delivery;
+ if(!job||!Number.isFinite(now)||now<job.finish)return null;
+ delete t.delivery;t.completedTrips=(t.completedTrips||0)+1;
+ const home=sites(t).find(p=>p.id===job.homeId);
+ if(home)home.helped=(home.helped||0)+1;
+ return job;
 }
