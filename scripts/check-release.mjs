@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 const read = p => readFileSync(p, 'utf8');
 const fail = message => { console.error('Release documentation: ' + message); process.exit(1); };
@@ -21,21 +21,27 @@ for (const asset of ['style.css', 'gameplay.css', 'game.js', 'manifest.json']) {
   const url = `${asset}?v=${tag}`;
   if (!html.includes(url) || !sw.includes(`'${url}'`)) fail('missing versioned entrypoint or shell resource: ' + url);
 }
-const pendingModules = ['game.js'];
-const checkedModules = new Set();
-while (pendingModules.length) {
-  const file = pendingModules.pop();
-  if (checkedModules.has(file)) continue;
-  checkedModules.add(file);
-  const source = read('dist/' + file);
-  // Only release-versioned application modules; vendor and unchanged model assets keep their own revisions.
-  for (const match of source.matchAll(/from ['"]\.\/([a-z][a-z-]+\.js)\?v=([0-9]+)['"]/g)) {
-    const [, module, revision] = match;
-    if (revision !== tag || !sw.includes(`'${module}?v=${tag}'`)) fail('mismatched module or missing shell cache: ' + module);
-    pendingModules.push(module);
+const files=readdirSync('dist').filter(f=>/^[a-z][a-z-]*\.js$/.test(f)&&f!=='sw.js');
+const modules=new Set(files);
+for(const file of files){
+  const url=file+'?v='+tag;
+  if(!sw.includes("'"+url+"'"))fail('application module missing in shell: '+url);
+  const source=read('dist/'+file);
+  // Match all literal local module URLs: static imports, dynamic import(), re-exports
+  // and service worker registration. Vendor and pinned assets are not release modules.
+  for(const match of source.matchAll(/(['"])\.\/([a-z][a-z-]*\.js)(?:\?v=(\d+))?\1/g)){
+    const [, , module, revision]=match;
+    if(module==='sw.js'){
+      if(revision!==tag)fail('service worker URL must match VERSION');
+    }else{
+      if(!modules.has(module))fail('local application module missing: '+module+' from '+file);
+      if(revision!==tag||!sw.includes("'"+module+'?v='+tag+"'"))fail('mismatched module or missing shell cache: '+module+' from '+file);
+    }
   }
 }
-if (!read('dist/game.js').includes(`./sw.js?v=${tag}`)) fail('service worker URL must match VERSION');
+if(!sw.includes("const REVISION='"+tag+"'"))fail('service worker revision must match VERSION');
+if(!read('dist/game.js').includes('./sw.js?v='+tag))fail('service worker URL must match VERSION');
+if(!read('dist/game.js').includes('Версия '+version))fail('in-game version must match VERSION');
 const before = process.env.PREVIOUS_SHA;
 if (before && !/^0+$/.test(before)) {
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
@@ -45,6 +51,8 @@ if (before && !/^0+$/.test(before)) {
       if (!changed.includes(p)) fail('game changes require an update to ' + p);
     }
     const previous = git('show', before + ':VERSION');
+    const previousTag=previous.trim().replaceAll('.','');
+    if(!sw.includes("const PREVIOUS='karamel-v"+previousTag+"'"))fail('previous shell cache must match published base VERSION');
     const a = version.split('.').map(Number), b = previous.split('.').map(Number);
     const first = a.findIndex((v, i) => v !== b[i]);
     if (first < 0 || a[first] < b[first]) fail('new release must increment VERSION');

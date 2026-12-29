@@ -1,9 +1,9 @@
-import {sites,position,extent,gridRadius,network,sampleRoute} from './streets.js?v=060';
-import {commute,employment} from './planning.js?v=061';
-import {project,custom} from './streets.js?v=060';
-import {requestFor} from './town.js?v=060';
+import {sites,position,extent,gridRadius,network,sampleRoute,baseStreets,nearest,distance as roadDistance} from './streets.js?v=061';
+import {createResidentTraffic,syncResidentTraffic,stepResidentTraffic,residentTrafficSnapshot} from './resident-traffic.js?v=061';
+import {prepareTrafficPath,trafficVisualPose,findParkingPose,trafficParkedPose} from './traffic-visual.js?v=061';
+import {project,custom} from './streets.js?v=061';
 import * as T from './vendor/three.module.js';
-import {makePrivateCity} from './private-city.js?v=060';
+import {makePrivateCity} from './private-city.js?v=061';
 
 // Original procedural geometry. The same vertex-coloured meshes are used by
 // WebGL and the CPU triangle renderer; no textures or proprietary city assets.
@@ -252,9 +252,25 @@ export function buildParkScene(){
  return {group,bounds,walkBounds:new T.Box3(new T.Vector3(-7.35,.14,-7.35),new T.Vector3(7.35,.14,7.35)),walkable,blocked,walkY:.15,landmarks:[{label:'Поиграть',position:[2.1,.70,1.34],action:'object:ball'}],focus:[0,.65,-.35],distance:15.5,height:8.4};
 }
 export function streetNetwork(town){return network(town).route}
-export function addStreetLife(group,town){
+export function addStreetLife(group,town,runtime=null,visuals=new Map(),blocked=[]){
  const land=landStream(group,town);
  const moving=[];
+ const traffic=runtime||createResidentTraffic(town);
+ if(runtime)syncResidentTraffic(traffic,town);
+ const cars=new Map(),all=sites(town),lots=new Map(all.map(p=>[p.id,p]));
+ const customRoads=custom(town),roadSegments=baseStreets(town).map(r=>({...r,halfWidth:(r.a.z===0&&r.b.z===0)?1.45:1.125})).concat(customRoads);
+ const parkingObstacles=blocked.concat((town.zones||[]).map(p=>footprintRect(p.x,p.z,5.6,5.6)));
+ function parkingSlot(prepared,state){
+  const goal=lots.get(state.goalId),preferred=goal?position(goal):null;
+  const occupied=[];for(const [id,v] of visuals)if(id!==state.id){if(v.parking)occupied.push(v.parking);if(v.endParking)occupied.push(v.endParking);if(v.startParking)occupied.push(v.startParking)}
+  return findParkingPose(prepared,{segments:roadSegments,blocked:parkingObstacles,occupied,preferred,allowOtherSide:false,slot:hash(goal?.x||0,goal?.z||0)});
+ }
+ function initialParking(state){
+  const hit=nearest(state.at,roadSegments);if(!hit||hit.d>.001)return null;
+  const far=roadDistance(hit.a,state.at)>roadDistance(hit.b,state.at)?hit.a:hit.b;
+  const path=prepareTrafficPath([far,state.at]);return path?parkingSlot(path,state):null;
+ }
+ let snapshots=residentTrafficSnapshot(traffic),byHome=new Map(),lastTime=null;
  function vehicle(color){
   const b=batch();b.box(color,0,.36,0,.8,.42,1.56);b.box('#345d80',0,.70,-.06,.7,.31,.89);b.box(color,0,.88,-.06,.76,.09,.93);
   for(const i of [-1,1])for(const j of [-1,1]){
@@ -263,55 +279,54 @@ export function addStreetLife(group,town){
   }
   return attach(group,b);
  }
- const route=streetNetwork(town),all=sites(town),{jobs}=employment(town,route);
- let routeNumber=0;
- for(const p of all.filter(p=>p.resident).reverse().slice(0,20)){
-  const trip={home:p,visits:-1,car:null},work=jobs.get(p.id);
-  const number=routeNumber++;
-  moving.push(time=>{
-   if(trip.visits!==(p.visits||0)){
-    trip.visits=p.visits||0;
-    const job=requestFor(town,p,0);
-    const alt={clinic:'vet',market:'shop',garden:'park',inn:'hotel'}[job.kind];
-    const found=work||route(p,all.filter(q=>q.kind===job.kind||q.kind===alt));
-    trip.path=found?.path;trip.length=found?.length;trip.destination=found?.destination||work?.destination||null;
-    if(trip.path?.length>1){
-     trip.car??=vehicle(['#ff7667','#f7be46','#38b9da','#fff8eb'][number%4]);
-     trip.car.userData.cityAction='city:lot:'+p.id;
-     trip.car.userData.cityGoal=trip.destination?.name||trip.destination?.kind||'Городская поездка';
-     trip.car.userData.residentId=p.resident.id;
-    }
+ function renderTraffic(dt){
+  byHome=new Map(snapshots.map(state=>[state.homeId,state]));
+  const active=new Set();
+  for(const state of snapshots){
+   if(!state.at)continue;
+   const id=state.id;active.add(id);let record=cars.get(id);
+   if(!record){
+    const home=lots.get(state.homeId),color=['#ff7667','#f7be46','#38b9da','#fff8eb'][hash(home?.x||0,home?.z||0)%4];
+    const car=vehicle(color);car.name='resident-car-'+id;
+    record={car,lastPath:null,prepared:null};cars.set(id,record);
    }
-  const {car,path}=trip;
-  if(!car||!path||path.length<2)return;
-  // Rebuilding the city reads the latest saved road graph. Newly built roads
-  // therefore become available to resident route planning immediately.
-  if(work){
-   const state=commute(p,{...work,path:trip.path||work.path,length:trip.length||work.length,
-    destination:trip.destination||work.destination},Date.now());
-   if(!state.at)return;
-   car.visible=true;
-   car.userData.travelPhase=state.phase;
-   car.userData.cityGoal=state.goal||car.userData.cityGoal;
-   car.rotation.y=state.at.angle+(state.back?Math.PI:0);
-   car.position.set(state.at.x+Math.cos(car.rotation.y)*.41,.2,state.at.z-Math.sin(car.rotation.y)*.41);
-   return;
+   const car=record.car,base=state.at;
+   let v=visuals.get(id);
+   if(!v){v={x:base.x,z:base.z,angle:base.angle,lastPath:null,lastPhase:null,parking:null,startParking:null,endParking:null,new:true};visuals.set(id,v)}
+   if(record.lastPath!==state.path){record.lastPath=state.path;record.prepared=state.path?.length>1?prepareTrafficPath(state.path):null}
+   if(v.lastPath!==state.path){
+    const leavingPark=['home','working','errand'].includes(v.lastPhase);
+    v.startParking=leavingPark?v.parking:null;
+    v.endParking=record.prepared?parkingSlot(record.prepared,state):null;
+    v.lastPath=state.path;
+   }
+   if(state.parked){
+    if(v.lastPhase!==state.phase||v.new)v.parking=record.prepared?v.endParking:initialParking(state);
+   }else if(state.phase!=='stranded')v.parking=null;
+   const dwellLength=state.phase==='working'?18:state.phase==='errand'?8:10,turnProgress=Math.max(0,Math.min(1,(dwellLength-(state.dwell||0))/1.4));
+   const pose=state.parked&&v.parking?v.parking:record.prepared?(state.parked?trafficParkedPose(record.prepared,{end:'destination',terminalTurn:true,turnProgress}):trafficVisualPose(record.prepared,state.progress||0,{homeParking:v.startParking,destinationParking:v.endParking,terminalTurn:true})):null;
+   const target=state.phase==='stranded'&&!v.new?v:pose&&Number.isFinite(pose.x)&&Number.isFinite(pose.z)&&Number.isFinite(pose.angle)?pose:{x:base.x+Math.cos(base.angle)*.55,z:base.z-Math.sin(base.angle)*.55,angle:base.angle};
+   if(v.new){v.x=target.x;v.z=target.z;v.angle=target.angle;v.new=false}
+   else if(dt>0){
+    const dx=target.x-v.x,dz=target.z-v.z,d=Math.hypot(dx,dz),step=Math.min(d,dt*Math.max(5,(state.speed||0)+1.4));
+    if(d>1e-6){v.x+=dx*step/d;v.z+=dz*step/d}
+    const turn=Math.atan2(Math.sin(target.angle-v.angle),Math.cos(target.angle-v.angle));v.angle+=Math.max(-dt*3.8,Math.min(dt*3.8,turn));
+   }
+   v.lastPhase=state.phase;
+   // The model's wheel bottoms are local +.075m. Rest them on the actual
+   // elevated custom road or the lower original street, not in midair.
+   const surfaceKey=Math.floor(v.x*2)+','+Math.floor(v.z*2);
+   if(v.surfaceKey!==surfaceKey||v.surfaceRoads!==customRoads){v.surfaceKey=surfaceKey;v.surfaceRoads=customRoads;v.surfaceY=(nearest({x:v.x,z:v.z},customRoads)?.d??Infinity)<=1.1?.113:-.043}
+   const targetY=state.parked&&v.parking? .065:v.surfaceY;
+   if(!Number.isFinite(v.y))v.y=targetY;else if(dt>0)v.y+=(targetY-v.y)*Math.min(1,dt*8);
+   car.position.set(v.x,v.y,v.z);car.rotation.y=v.angle;car.visible=true;
+   Object.assign(car.userData,{cityAction:'city:lot:'+state.homeId,cityGoal:state.goal,residentId:id,travelPhase:state.phase,trafficPosition:{x:base.x,z:base.z},trafficSpeed:state.speed,trafficGoal:state.goalId});
   }
-  // Residents with another errand complete an outbound and return journey,
-  // waiting at both endpoints instead of wrapping/teleporting at road ends.
-  const length=trip.length,duration=Math.max(6,length/3.4),dwell=8,period=duration*2+dwell*2;
-  const elapsed=((time+seed%53)%period+period)%period;
-  let progress=0,inbound=false,phase='home';
-  if(elapsed<duration){progress=elapsed/duration;phase='outbound'}
-  else if(elapsed<duration+dwell){progress=1;phase='destination'}
-  else if(elapsed<duration*2+dwell){inbound=true;progress=1-(elapsed-duration-dwell)/duration;phase='return'}
-  else{progress=0;phase='home'}
-  const at=sampleRoute(path,length*progress);
-  car.visible=true;car.userData.travelPhase=phase;
-  car.rotation.y=at.angle+(inbound?Math.PI:0);
-  car.position.set(at.x+Math.cos(car.rotation.y)*.41,.2,at.z-Math.sin(car.rotation.y)*.41);
- });
-
+  for(const [id,rec] of cars)if(!active.has(id)){group.remove(rec.car);rec.car.geometry.dispose();cars.delete(id)}
+  for(const id of visuals.keys())if(!active.has(id))visuals.delete(id);
+ }
+ renderTraffic(0);
+ for(const p of all.filter(p=>p.resident).reverse().slice(0,20)){
   const {x,z}=position(p),b=batch(),seed=hash(p.x,p.z);
   b.cyl(['#fa865c','#5a7cff','#18aba3'][seed%3],0,.81,0,.19,.54,.19);
   b.ellLow('#ffcd98',0,1.25,0,.18,.21,.18);b.ellLow('#663b36',0,1.38,0,.2,.13,.2);
@@ -319,17 +334,18 @@ export function addStreetLife(group,town){
   b.ellLow('#c18145',.45,.39,.45,.16,.17,.27);b.ellLow('#ffe8ba',.45,.56,.67,.15,.15,.15);
   for(const i of [-1,1])b.cone('#965632',.45+.09*i,.71,.67,.066,.15,.066);
   const m=attach(group,b,{action:'city:lot:'+p.id});
-  moving.push(t=>{m.visible=!work||commute(p,work,Date.now()).label==='Дома';const a=t*.52+seed%9;const angle=p.angle||0,dx=Math.sin(a)*3.05,dz=p.door?3.5:4.46;
+  moving.push(t=>{const state=byHome.get(p.id);m.visible=!state||state.phase==='home'||!state.at;const a=t*.52+seed%9;const angle=p.angle||0,dx=Math.sin(a)*3.05,dz=p.door?3.5:4.46;
    m.position.set(x+Math.cos(angle)*dx+Math.sin(angle)*dz,.035*Math.abs(Math.sin(t*7)),z+Math.cos(angle)*dz-Math.sin(angle)*dx);m.rotation.y=angle+(Math.cos(a)>0?Math.PI/2:-Math.PI/2)});
  }
- let courier,journey;
- return (time,focus={x:0,z:0})=>{
-  land(focus);
+ let courier,journey,journeyPath;
+ const advance=(time,focus={x:0,z:0})=>{
+  const dt=lastTime===null?0:Math.min(.25,Math.max(0,time-lastTime));lastTime=time;
+  land(focus);snapshots=stepResidentTraffic(traffic,dt);renderTraffic(dt);
   for(const move of moving)move(time);
   const job=town.delivery;
   if(job!==journey){
    if(courier){group.remove(courier);courier.traverse(m=>m.geometry?.dispose());courier=null}
-   journey=job;
+   journey=job;journeyPath=job?prepareTrafficPath(job.path):null;
    if(job){
     const b=batch();
     ribbon(b,job.path,.30,.32,'#ffb229');
@@ -337,16 +353,18 @@ export function addStreetLife(group,town){
     b.cyl('#ff9944',end.x,.38,end.z,1,.16,1);
     courier=attach(group,b);
     const car=vehicle('#ff673b');
-    car.scale.setScalar(1.45);courier.add(car);
+    car.scale.setScalar(1.15);courier.add(car);
     car.userData.cityAction='city:lot:'+job.homeId;
    }
   }
   if(!courier)return;
-  const v=courier.children[0],at=sampleRoute(job.path,Math.max(0,Math.min(1,(Date.now()-job.start)/(job.finish-job.start)))*job.length);
-  v.position.set(at.x,.29,at.z);v.rotation.y=at.angle;
+  const v=courier.children[0],progress=Math.max(0,Math.min(1,(Date.now()-job.start)/(job.finish-job.start)))*job.length;
+  const at=trafficVisualPose(journeyPath,progress)||sampleRoute(job.path,progress);
+  const surface=(nearest(at,customRoads)?.d??Infinity)<=1.1?.188:.032;
+  v.position.set(at.x,surface-.075*1.15,at.z);v.rotation.y=at.angle;
  };
-
-
+ advance.runtime=traffic;advance.status=homeId=>byHome.get(homeId)||null;advance.snapshot=()=>snapshots;
+ return advance;
 }
 
 function ribbon(b,path,width,y,color,h=.035){

@@ -151,14 +151,48 @@ export function network(t){
  for(const n of nodes.values())if(n.edges.size>=3)junctions.push({x:n.x,z:n.z});
  const gates={vet:[12,12],hotel:[12,-12],shop:[-12,0],park:[0,-18]};
  function entrance(p){
+  if(!p||typeof p!=='object')return;
   const gate=gates[p.kind],{x,z}=position(p);
-  return nodes.get(pointKey(p.door||(gate?{x:gate[0],z:gate[1]}:{x,z:z+(z===gridRadius(t)*12?-6:6)})));
+  const point=p.door||(gate?{x:gate[0],z:gate[1]}:{x,z:z+(z===gridRadius(t)*12?-6:6)});
+  return finite(point)?nodes.get(pointKey(point)):undefined;
  }
- function route(home,places){
-  const a=entrance(home);
-  if(!a)return null;
-  const ends=new Map(places.map(p=>[entrance(p),p]));
-  const pending=new Set([a]),dist=new Map([[a,0]]),prev=new Map();
+ // Unique graph edges (not the original unsplit road polylines). A saved
+ // route can outlive an edit that changes where an otherwise unchanged road
+ // is cut into graph edges. Validation below uses continuous coverage, not
+ // identity/equality of those transient graph nodes.
+ const links=[];
+ for(const [k,a] of nodes)for(const b of a.edges.keys())
+  if(k<pointKey(b))links.push({a,b});
+ const ROAD_EPS=2e-4,DEFAULT_SNAP=1e-4,MAX_SNAP=.75;
+ function locateEdge(point,options){
+  if(!finite(point))return null;
+  const tolerance=options?.snapTolerance??DEFAULT_SNAP;
+  if(!Number.isFinite(tolerance)||tolerance<0||tolerance>MAX_SNAP)return null;
+  let best=null;
+  for(const link of links){
+   const hit=project(point,link);
+   if(!best||hit.d<best.d){best={...hit,link};if(hit.d===0)break}
+  }
+  return best&&best.d<=tolerance+1e-9?best:null;
+ }
+ // Only a tiny numeric tolerance is permitted by default. Callers should
+ // retain their centreline coordinate, not use the visual lane-offset mesh.
+ // A larger explicit tolerance is bounded; a deleted road does not cause
+ // unbounded nearest-road teleportation.
+ function locate(point,options){
+  const hit=locateEdge(point,options);
+  return hit?{point:{...hit.q},distance:hit.d}:null;
+ }
+ function search(starts,places,first){
+  if(!Array.isArray(places)||!places.length||!starts.length)return null;
+  const ends=new Map();
+  for(const p of places){const n=entrance(p);if(n)ends.set(n,p)}
+  if(!ends.size)return null;
+  const pending=new Set(),dist=new Map(),prev=new Map();
+  for(const [n,cost] of starts){
+   if(!n||!Number.isFinite(cost)||cost<0)continue;
+   if(cost<(dist.get(n)??Infinity)){dist.set(n,cost);pending.add(n)}
+  }
   while(pending.size){
    let at;
    for(const n of pending)if(!at||dist.get(n)<dist.get(at))at=n;
@@ -166,7 +200,14 @@ export function network(t){
    if(ends.has(at)){
     const path=[];
     for(let n=at;n;n=prev.get(n))path.push({x:n.x,z:n.z});
-    return {path:path.reverse(),destination:ends.get(at),length:dist.get(at)};
+    path.reverse();
+    if(first){
+     // A projected point can coincide with an existing endpoint. Preserve
+     // the exact projected start, but do not add a zero-length waypoint.
+     if(distance(first,path[0])<=1e-9)path[0]={...first};
+     else path.unshift({...first});
+    }
+    return {path,destination:ends.get(at),length:dist.get(at)};
    }
    for(const [n,cost] of at.edges){
     const d=dist.get(at)+cost;
@@ -175,7 +216,50 @@ export function network(t){
   }
   return null;
  }
- return {route,junctions};
+ function route(home,places){
+  const a=entrance(home);
+  return a?search([[a,0]],places):null;
+ }
+ function routeFrom(point,places,options){
+  const hit=locateEdge(point,options);
+  if(!hit)return null;
+  const {a,b}=hit.link,start=hit.q;
+  // A virtual start can follow either direction of this real, undirected
+  // edge. No graph mutation is needed, and both directions are searched
+  // so a detour/U-turn is available after the network changes.
+  return search([[a,distance(start,a)],[b,distance(start,b)]],places,start);
+ }
+ function isSegmentValid(a,b){
+  if(!finite(a)||!finite(b))return false;
+  const length=distance(a,b);
+  if(length<=1e-9)return !!locateEdge(a,{snapTolerance:ROAD_EPS});
+  const direction={x:(b.x-a.x)/length,z:(b.z-a.z)/length};
+  const intervals=[];
+  for(const link of links){
+   const u=minus(link.a,a),v=minus(link.b,a);
+   // Both endpoints must lie on the same straight road (within rounding
+   // error). Merely touching/crossing a road cannot validate a shortcut.
+   if(Math.abs(cross(direction,u))>ROAD_EPS||Math.abs(cross(direction,v))>ROAD_EPS)continue;
+   const x=dot(direction,u),y=dot(direction,v);
+   const lo=Math.max(0,Math.min(x,y)),hi=Math.min(length,Math.max(x,y));
+   if(hi>=lo-ROAD_EPS)intervals.push([lo,hi]);
+  }
+  intervals.sort((a,b)=>a[0]-b[0]);
+  let covered=0;
+  for(const [lo,hi] of intervals){
+   if(lo>covered+ROAD_EPS)return false;
+   covered=Math.max(covered,hi);
+   if(covered>=length-ROAD_EPS)return true;
+  }
+  return false;
+ }
+ function isPathValid(path){
+  if(!Array.isArray(path)||!path.length||path.some(p=>!finite(p)))return false;
+  if(path.length===1)return !!locateEdge(path[0],{snapTolerance:ROAD_EPS});
+  for(let i=1;i<path.length;i++)if(!isSegmentValid(path[i-1],path[i]))return false;
+  return true;
+ }
+ return {route,routeFrom,locate,isSegmentValid,isPathValid,junctions};
 }
 export function sampleRoute(path,travel){
  for(let i=1;i<path.length;i++){

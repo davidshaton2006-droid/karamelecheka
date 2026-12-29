@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.js';
-import {icon,actionIcon} from './icons.js?v=060';
-import * as petModels from './pet-models.js?v=060';
+import {icon,actionIcon} from './icons.js?v=061';
+import * as petModels from './pet-models.js?v=061';
 const {detailedAnimal,animateDetail,reactPet}=petModels;
-import {buildTownScene,buildParkScene,addStreetLife,townPlotPosition,designLayer} from './town-world.js?v=060';
+import {buildTownScene,buildParkScene,addStreetLife,townPlotPosition,designLayer} from './town-world.js?v=061';
 const matCache=new Map(), sphereGeo=new T.SphereGeometry(1,32,24), boxGeo=new T.BoxGeometry(1,1,1), cylinderGeo=new T.CylinderGeometry(1,1,1,24);
 const mat=(c,rough=.8)=>{let k=c+':'+rough;if(!matCache.has(k))matCache.set(k,new T.MeshStandardMaterial({color:c,roughness:rough}));return matCache.get(k)};
 const put=(g,geo,c,x,y,z,sx,sy,sz)=>{let m=new T.Mesh(geo,mat(c));m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=false;m.receiveShadow=false;g.add(m);return m};
@@ -172,7 +172,8 @@ export class World{
   if(city){
     const town=this.townScene=buildTownScene(s);g.clear();g.add(town.group);this.focus.set(...town.focus);this.baseDistance=town.distance;this.targetAngle=.12;this.angle=.12;this.scene.background.set('#56bbd8');
     this.scene.background.set('#94cd88');
-    this.streetLife=addStreetLife(g,s.town);
+    this.streetLife=addStreetLife(g,s.town,this.residentTraffic,this.residentVisuals??=new Map(),town.blocked);
+    this.residentTraffic=this.streetLife.runtime;
     this.lots=s.town.plots.filter(p=>p.kind!=='vacant'&&!town.coreLandmarks.some(l=>l.plotId===p.id)).map(p=>({...townPlotPosition(p),id:p.id}));
     for(const l of town.coreLandmarks)this.label(l.label,...l.position,l.action);
     const p=s.pets.find(p=>p.id===s.active&&!p.missing&&p.location!=='hotel');
@@ -207,6 +208,7 @@ export class World{
  let current=s.pets.find(p=>p.id===s.active)||s.pets[0];let pets=close?[current]:s.pets.filter(p=>p.house===s.house&&p.location==='home');if(view!=='home'&&!close)pets=[current].filter(Boolean);if(!pets.length&&current&&view==='home')pets=[];
  pets=pets.filter(p=>p&&!p.missing&&p.location!=='hotel');pets.forEach((p,i)=>{let a=animal(p);a.traverse(o=>{if(o.isMesh&&!a.userData.detail)o.castShadow=true});let x=close?.22:(i-(pets.length-1)/2)*1.75,z=close?.15:.40;a.position.set(x,view==='home'||close?.14:view==='park'?.15:.025,z);a.rotation.y=close?.10:-.10+i*.22;g.add(a);this.pets.push({a,p,x,z,shadow:contactShadow(g,x,z,view==='home'||close?.220:view==='park'?.17:.045)});if(!close&&view!=='home')this.label(p.name,x,2.65,z+.5,'pet:'+p.id)});if(close&&this.pets.length)this.focus.y=1.0;
  }
+ residentTrip(homeId){return this.streetLife?.status(homeId)||null}
  sceneBounds(){const scene=this.view==='city'?this.townScene:this.view==='park'?this.parkScene:null;return scene?.walkBounds||scene?.bounds||new T.Box3(new T.Vector3(this.view==='city'?-12:-4,0,this.view==='city'?-12:-3.4),new T.Vector3(this.view==='city'?12:4,6,this.view==='city'?12:3.4))}
  clampFocus(){if(this.view!=='park')return;const b=this.sceneBounds();this.focus.x=clampN(this.focus.x,b.min.x,b.max.x);this.focus.z=clampN(this.focus.z,b.min.z,b.max.z)}
  getZoomScale(){return this.pinchScale||1}
