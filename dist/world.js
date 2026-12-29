@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.js';
-import {icon,actionIcon} from './icons.js?v=051';
-import * as petModels from './pet-models.js?v=051';
+import {icon,actionIcon} from './icons.js?v=060';
+import * as petModels from './pet-models.js?v=060';
 const {detailedAnimal,animateDetail,reactPet}=petModels;
-import {buildTownScene,buildParkScene,addStreetLife,townPlotPosition,designLayer} from './town-world.js?v=051';
+import {buildTownScene,buildParkScene,addStreetLife,townPlotPosition,designLayer} from './town-world.js?v=060';
 const matCache=new Map(), sphereGeo=new T.SphereGeometry(1,32,24), boxGeo=new T.BoxGeometry(1,1,1), cylinderGeo=new T.CylinderGeometry(1,1,1,24);
 const mat=(c,rough=.8)=>{let k=c+':'+rough;if(!matCache.has(k))matCache.set(k,new T.MeshStandardMaterial({color:c,roughness:rough}));return matCache.get(k)};
 const put=(g,geo,c,x,y,z,sx,sy,sz)=>{let m=new T.Mesh(geo,mat(c));m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=false;m.receiveShadow=false;g.add(m);return m};
@@ -171,8 +171,7 @@ export class World{
  buildScene(view,s){this.townScene=null;this.parkScene=null;this.clear();this.view=view;this.lastCityFrame='';if(this.renderer instanceof CanvasRenderer)this.renderer.lastDraw=0;this.isPrivateCity=false;this.activeId=s.active;this.foam=[];let g=this.group;const grass='#83c779';this.angle=0;this.targetAngle=0;this.zoomed=view==='close';this.pinchScale=1;let city=view==='city',close=view==='close';this.baseDistance=city?22:close?5.1:view==='home'?10.5:12;this.focus.set(0,close?1.05:city?1.1:.7,0);this.scene.background.set(city?'#aecdbd':view==='home'||close?'#bde6ff':'#b3d2c1');let ground=box(g,grass,0,-.13,0,city?24:19,.2,city?24:19);ground.receiveShadow=true;
   if(city){
     const town=this.townScene=buildTownScene(s);g.clear();g.add(town.group);this.focus.set(...town.focus);this.baseDistance=town.distance;this.targetAngle=.12;this.angle=.12;this.scene.background.set('#56bbd8');
-    const outskirts=box(g,'#56bbd8',0,-1,0,900,.4,900);
-    outskirts.userData.landscape=true;
+    this.scene.background.set('#94cd88');
     this.streetLife=addStreetLife(g,s.town);
     this.lots=s.town.plots.filter(p=>p.kind!=='vacant'&&!town.coreLandmarks.some(l=>l.plotId===p.id)).map(p=>({...townPlotPosition(p),id:p.id}));
     for(const l of town.coreLandmarks)this.label(l.label,...l.position,l.action);
@@ -209,7 +208,7 @@ export class World{
  pets=pets.filter(p=>p&&!p.missing&&p.location!=='hotel');pets.forEach((p,i)=>{let a=animal(p);a.traverse(o=>{if(o.isMesh&&!a.userData.detail)o.castShadow=true});let x=close?.22:(i-(pets.length-1)/2)*1.75,z=close?.15:.40;a.position.set(x,view==='home'||close?.14:view==='park'?.15:.025,z);a.rotation.y=close?.10:-.10+i*.22;g.add(a);this.pets.push({a,p,x,z,shadow:contactShadow(g,x,z,view==='home'||close?.220:view==='park'?.17:.045)});if(!close&&view!=='home')this.label(p.name,x,2.65,z+.5,'pet:'+p.id)});if(close&&this.pets.length)this.focus.y=1.0;
  }
  sceneBounds(){const scene=this.view==='city'?this.townScene:this.view==='park'?this.parkScene:null;return scene?.walkBounds||scene?.bounds||new T.Box3(new T.Vector3(this.view==='city'?-12:-4,0,this.view==='city'?-12:-3.4),new T.Vector3(this.view==='city'?12:4,6,this.view==='city'?12:3.4))}
- clampFocus(){if(!['city','park'].includes(this.view))return;const b=this.sceneBounds();this.focus.x=clampN(this.focus.x,b.min.x,b.max.x);this.focus.z=clampN(this.focus.z,b.min.z,b.max.z)}
+ clampFocus(){if(this.view!=='park')return;const b=this.sceneBounds();this.focus.x=clampN(this.focus.x,b.min.x,b.max.x);this.focus.z=clampN(this.focus.z,b.min.z,b.max.z)}
  getZoomScale(){return this.pinchScale||1}
  cityOrbit(){const sc=this.townScene,aspect=Math.max(.25,this.camera.aspect||1),yaw=(sc?.coreBounds&&!sc.coreBounds.isEmpty()? .12:0)+.26,pitch=Math.atan2(sc?.height||17,(sc?.distance||this.baseDistance)*.8);
   if(!sc?.coreBounds)return {distance:(sc?.distance||this.baseDistance)*Math.max(1.05,1.52/aspect),pitch,full:1.55};
@@ -260,7 +259,11 @@ export class World{
   }
   let o=hits[0].object;while(o&&!o.userData.pet&&!o.userData.objectAction)o=o.parent;return o?.userData.pet?'pet:'+o.userData.pet:o?.userData.objectAction?'object:'+o.userData.objectAction:null
  }
- walkTo(e){if(!this.cameraReady||!this.sceneReady||!['home','park','city'].includes(this.view)||!this.pets.length)return false;const selected=this.pets.find(o=>o.p.id===this.activeId);if(!selected)return false;const scene=this.view==='city'?this.townScene:this.view==='park'?this.parkScene:null,ray=this.rayAt(e),v=new T.Vector3(),floor=scene?.walkY??.14;if(!ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-floor),v))return false;const bounds=this.sceneBounds();if(v.x<bounds.min.x||v.x>bounds.max.x||v.z<bounds.min.z||v.z>bounds.max.z)return false;
+ walkTo(e){if(!this.cameraReady||!this.sceneReady||!['home','park','city'].includes(this.view)||!this.pets.length)return false;const selected=this.pets.find(o=>o.p.id===this.activeId);if(!selected)return false;const scene=this.view==='city'?this.townScene:this.view==='park'?this.parkScene:null,ray=this.rayAt(e),v=new T.Vector3(),floor=scene?.walkY??.14;if(!ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-floor),v))return false;const bounds=this.sceneBounds().clone();
+  if(this.view==='city')for(const point of [selected.a.position,v]){
+   bounds.expandByPoint(point.clone().addScalar(3));bounds.expandByPoint(point.clone().addScalar(-3));
+  }
+  if(v.x<bounds.min.x||v.x>bounds.max.x||v.z<bounds.min.z||v.z>bounds.max.z)return false;
   const route=planWalk(selected.a.position,v,bounds,scene?.blocked||[]);if(!route?.length)return false;selected.a.userData.destination=route.shift();selected.a.userData.walkPath=route;this.lastCityFrame='';return true
  }
  careObject(mode){if(mode==='ball')return this.ball||null;let result=null;if(mode==='feed'||mode==='water')this.group.traverse(o=>{if(o.userData.objectAction===mode&&!result)result=o});return result}
@@ -346,7 +349,7 @@ export class World{
   this.tickFetch(now,dt);
   this.effects=this.effects.filter(e=>{if(now-e.t>1400){this.group.remove(e.i);e.i.geometry.dispose();e.i.material.dispose();return false}e.i.position.y+=dt*.32;e.i.material.opacity=.7*(1-(now-e.t)/1400);return true});
   const cameraKey=[this.angle.toFixed(4),this.camera.aspect.toFixed(4),this.focus.x.toFixed(3),this.focus.z.toFixed(3),this.getZoomScale().toFixed(4),this.view,this.pets.map(e=>[e.a.position.x.toFixed(2),e.a.position.z.toFixed(2)].join(',')).join(';')].join(':');
-  if(this.view==='city')this.streetLife?.(time);
+  if(this.view==='city')this.streetLife?.(time,this.focus);
   const frameKey=this.view==='city'&&!mobileMotion?cameraKey+':'+Math.floor(now/(this.renderer instanceof CanvasRenderer?200:65)):'';let rendered=false;if(!frameKey||frameKey!==this.lastCityFrame){rendered=this.renderer.render(this.scene,this.camera)!==false;if(rendered){this.lastCityFrame=frameKey;this.sceneReady=true}};
   const labelKey=cameraKey+':'+(this.el.closest?.('#stage')?.classList.contains('in-gesture')?'care':'normal');if((rendered||frameKey&&frameKey===this.lastCityFrame)&&(this.labelLayoutDirty||labelKey!==this.lastLabelFrame||this.view!=='city'&&rendered)){this.updateLabels();this.lastLabelFrame=labelKey}
  }

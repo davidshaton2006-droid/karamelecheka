@@ -1,7 +1,7 @@
-const CACHE='karamel-v051';
-const PREVIOUS='karamel-v050';
-const REVISION='051';
-const SHELL=['./','index.html','style.css?v=051','gameplay.css?v=051','game.js?v=051','world.js?v=051','town.js?v=051','streets.js?v=051','town-world.js?v=051','private-city.js?v=051','care.js?v=051','touch-controls.js?v=051','save-store.js?v=051','simulation.js?v=051','icons.js?v=051','pet-models.js?v=051','pet-animation.js?v=051','vendor/three.module.js','vendor/three.core.js','icon.svg','manifest.json?v=051'];
+const CACHE='karamel-v060';
+const PREVIOUS='karamel-v051';
+const REVISION='060';
+const SHELL=['./','index.html','style.css?v=060','gameplay.css?v=060','game.js?v=060','world.js?v=060','town.js?v=060','streets.js?v=060','planning.js?v=060','town-world.js?v=060','private-city.js?v=060','care.js?v=060','touch-controls.js?v=060','save-store.js?v=060','simulation.js?v=060','icons.js?v=060','pet-models.js?v=060','pet-animation.js?v=060','vendor/three.module.js','vendor/three.core.js','icon.svg','manifest.json?v=060'];
 const scope=new URL(self.registration.scope);
 const appFiles=new Set(SHELL.filter(s=>s.includes('?v=')).map(s=>s.split('?')[0]));
 // Original district was intentionally unchanged across releases; copy only its pinned resources.

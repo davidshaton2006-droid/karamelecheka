@@ -1,4 +1,4 @@
-import {normalizeTown} from './town.js?v=051';
+import {normalizeTown} from './town.js?v=060';
 export const SAVE_KEY = 'karamelecheka-v1';
 export const BACKUP_KEY = SAVE_KEY + '.last-valid';
 export const RAW_BACKUP_KEY = SAVE_KEY + '.raw-backup';

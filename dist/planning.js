@@ -1,0 +1,110 @@
+import {network,sites,baseStreets,custom,edges,project,nearest,distance,frontage,roadProposal,sampleRoute} from './streets.js?v=060';
+
+const employers={shop:3,vet:3,hotel:3,market:4,clinic:3,inn:3,nursery:2,hall:5,garden:1};
+export function employment(t,route=network(t).route){
+ const all=sites(t),free=new Map(),jobs=new Map();
+ let capacity=0;
+ for(const p of all)if(employers[p.kind]){
+  const n=employers[p.kind]*p.level;free.set(p,n);capacity+=n;
+ }
+ for(const p of all.filter(p=>p.resident)){
+  const choices=[...free.keys()];
+  const trip=route(p,choices);
+  if(!trip)continue;
+  const q=trip.destination,n=free.get(q)-1;
+  if(n)free.set(q,n);else free.delete(q);
+  jobs.set(p.id,trip);
+ }
+ return {jobs,capacity,free};
+}
+
+// Every family has its own staggered workday. Derive position from the clock
+// so opening a menu or rebuilding the scene doesn't restart the commute.
+export function commute(home,trip,now){
+ if(!trip)return {label:'Ищет работу',moving:false};
+ const duration=Math.max(6,trip.length/3.6),period=duration*2+30;
+ let seed=0;
+ for(const c of home.id)seed=(seed*31+c.charCodeAt(0))%997;
+ const time=(now/1000+seed*3.71)%period;
+ const back=time>=duration+18,u=(back?time-duration-18:time)/duration;
+ const moving=u<1&&trip.length>.01;
+ return {moving,back,label:moving?(back?'Едет домой':'Едет на работу'):(back?'Дома':'На работе'),
+  at:moving?sampleRoute(trip.path,trip.length*(back?1-u:u)):null};
+}
+
+export function zonePlan(t,kind,point){
+ if(!point)return {error:'Коснись земли вдоль улицы'};
+ const near=nearest(point,baseStreets(t).concat(custom(t)));
+ if(!near||near.d>12)return {error:'Нужна дорога рядом'};
+ const angle=Math.atan2(near.b.z-near.a.z,near.b.x-near.a.x);
+ const lots=[];
+ for(const d of [0,-9.6,9.6]){
+  const xy={x:point.x+Math.cos(angle)*d,z:point.z+Math.sin(angle)*d};
+  const plan=frontage({...t,zones:[...t.zones||[],...lots]},kind,xy);
+  if(!d&&plan.error)return plan;
+  if(plan.site&&(!d||distance(lots[0],plan.site)<11&&Math.cos(plan.site.angle-lots[0].angle)>.65))lots.push(plan.site);
+ }
+ return {lots,cost:0};
+}
+
+const road=path=>({path,length:edges(path).reduce((sum,s)=>sum+distance(s.a,s.b),0)});
+// Split the selected street only at real intersections, never at the small
+// tessellation edges that make a bend look smooth.
+export function section(t,point){
+ const roads=t.roads||[],hit=nearest(point,custom(t));
+ if(!hit||hit.d>2.6)return null;
+ const index=roads.findIndex(r=>r.path.includes(hit.a));
+ const path=roads[index].path,joins=network(t).junctions;
+ let run=[path[0]],chosen=false,selected;
+ const keep=roads.filter((_,i)=>i!==index);
+ for(const s of edges(path)){
+  const cuts=joins.map(p=>project(p,s)).filter(h=>h.d<.0001&&h.u>.00001&&h.u<.99999)
+   .sort((a,b)=>a.u-b.u).map(h=>h.q);
+  for(const p of [...cuts,s.b]){
+   if(s.a===hit.a&&project(hit.q,{a:run.at(-1),b:p}).d<.0001&&!selected)chosen=true;
+   run.push(p);
+   if(p===path.at(-1)||joins.some(j=>distance(j,p)<.0001)){
+    if(chosen)selected=road(run);else keep.push(road(run));
+    run=[p];chosen=false;
+   }
+  }
+ }
+ return selected?{selected,keep,original:t.roads}:null;
+}
+export function revision(t,part,points,curved){
+ if(!part||t.roads!==part.original)return {error:'Выбери участок новой улицы'};
+ if(t.delivery)return {error:'Дождись завершения выезда'};
+ const next={...t,roads:part.keep.slice()};
+ let cost=0,path;
+ if(points){
+  const plan=roadProposal(next,points,curved);
+  if(plan.error)return plan;
+  path=plan.path;
+  cost=Math.ceil(plan.cost*.4);
+  next.roads.push(road(path));
+ }
+ const before=employment(t),after=employment(next);
+ const lost=[...before.jobs.keys()].filter(id=>!after.jobs.has(id)).length;
+ const linked=city=>{
+  const route=network(city).route,all=sites(city);
+  return new Set(all.filter(p=>p.resident&&route(p,all.filter(q=>['clinic','vet'].includes(q.kind)))).map(p=>p.id));
+ };
+ const access=linked(next),isolated=[...linked(t)].filter(id=>!access.has(id)).length;
+ return {roads:next.roads,cost,path,lost,isolated};
+}
+
+export function zoneDemand(t){
+ const route=network(t).route,{free}=employment(t,route);
+ const homes=sites(t).filter(p=>p.resident);
+ return (p)=>{
+  if(p.kind==='market'){
+   const visit=route(p,homes);
+   return visit&&visit.length<=120?'':'Нужны покупатели в пределах 120 м по дороге';
+  }
+  const trip=route(p,[...free.keys()]);
+  if(!trip)return 'Нужны доступные рабочие места';
+  const q=trip.destination,n=free.get(q)-1;
+  if(n)free.set(q,n);else free.delete(q);
+  return '';
+ };
+}

@@ -115,6 +115,20 @@ async function run(browser){
  await tap('confirmBuild');
  const paid=balance-185-price;
  assert.equal(Number(await page.innerText('#coins')),paid);
+ await tap('chooseTool');await tap('tool:edit');
+ await touch(.55,0);
+ await tap('redraw');
+ await touch(.72,0);
+ await tap('confirmBuild');
+ assert(Number(await page.innerText('#coins'))<paid);
+ await tap('restoreRoad');
+ assert.equal(Number(await page.innerText('#coins')),paid);
+ await touch(.55,0);await tap('confirmBuild');await tap('restoreRoad');
+ await tap('chooseTool');await tap('tool:housing');
+ await touch(.56,-25);
+ console.log('Zone preview',await page.innerText('.draft'));
+ await tap('confirmBuild');
+ console.log('Chrome: edit, demolish, undo, zone designation OK');
  await tap('leaveBuild');
  await page.locator('#dispatchHint').tap();
  await page.locator('[data-action^="dispatch:"]').first().tap();
@@ -127,6 +141,15 @@ async function run(browser){
  await tap('mayor');await tap('plan');
  await page.locator('[data-action="lot:site-1"]').tap();
  assert.equal(await page.innerText('#modalTitle'),'Ветклиника');
+ await page.locator('#close').tap();
+ await page.waitForFunction(()=>document.querySelector('#dispatchHint')&&!document.querySelector('#dispatchHint').hidden);
+ await tap('mayor');
+ await tap('districts');
+ await page.waitForFunction(()=>document.querySelector('#modalContent')?.textContent.includes('Свободных зон пока нет'),null,{timeout:55000});
+ await page.locator('#close').tap();await tap('mayor');await tap('plan');
+ await tap('lot:site-2');
+ await tap('commute:site-2');
+ console.log('Chrome: automatic occupation, employment and commute view OK');
  console.log('Chrome: free street, curve, undo, clinic placement, city dispatch, reload OK');
 
  assert.deepEqual(errors,[]);

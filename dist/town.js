@@ -1,4 +1,5 @@
-import {sites,position,frontage,roadProposal,network,extent} from './streets.js?v=051';
+import {zonePlan,zoneDemand,revision,employment} from './planning.js?v=060';
+import {sites,position,frontage,roadProposal,network} from './streets.js?v=060';
 // Additive, deterministic town state. NPC residents are NOT player-owned pets:
 // their lifecycle does not feed into the player's care, quests, or coin rewards.
 // Coordinates are persistent keys and independent of the renderer's world origin.
@@ -342,7 +343,8 @@ export function pave(s,start,end){
 
 // Accrue at the old rate before changing land use. Only complete minutes pay.
 export function budget(town,now){
- let income=0,maintenance=0;
+ const work=employment(town);
+ let income=work.jobs.size,maintenance=0;
  for(const p of sites(town)){
   if(p.kind==='residence')income+=2*p.level;
   else if(p.kind==='market'||p.kind==='inn')income+=3*p.level;
@@ -355,11 +357,13 @@ export function budget(town,now){
  const bank=Number.isSafeInteger(town.bank)&&town.bank>0?town.bank:0;
  town.bank=bank+Math.min(60,minutes)*net;
  town.accountedAt=last+minutes*60000;
- return {income,maintenance,net,bank:town.bank};
+ return {income,maintenance,net,bank:town.bank,work};
 }
 
 function validDistrict(t){
- const area=extent(t),within=p=>record(p)&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&Math.abs(p.x)<=area.x&&Math.abs(p.z)<=area.z;
+ const within=p=>record(p)&&Number.isFinite(p.x)&&Number.isFinite(p.z);
+ if(t.zones!==undefined&&(!Array.isArray(t.zones)||!t.zones.every(p=>within(p)&&within(p.door)&&Number.isFinite(p.angle)&&
+    ['residence','market'].includes(p.kind)&&Number.isSafeInteger(p.since)&&(p.wait===undefined||name(p.wait))&&[0,1,2].includes(p.phase))))return false;
  if(t.gridRadius!==undefined&&(!integer(t.gridRadius)||t.gridRadius<2||t.gridRadius>t.radius))return false;
  if(t.roads!==undefined&&(!Array.isArray(t.roads)||!t.roads.every(r=>record(r)&&Array.isArray(r.path)&&r.path.length>=2&&r.path.every((p,i)=>within(p)&&(!i||p.x!==r.path[i-1].x||p.z!==r.path[i-1].z))&&Number.isFinite(r.length)&&r.length>0)))return false;
  if(t.completedTrips!==undefined&&(!integer(t.completedTrips)||t.completedTrips<0))return false;
@@ -381,30 +385,31 @@ function validDistrict(t){
  return true;
 }
 export function design(town,tool){
+ if(tool.kind==='edit')return revision(town,tool.part,tool.redraw?tool.points:null,tool.curved);
+ if(tool.kind==='housing'||tool.kind==='shops')return zonePlan(town,tool.kind==='housing'?'residence':'market',tool.point);
  if(tool.kind==='avenue')return roadProposal(town,tool.points,tool.curved);
  if(!tool.point||!Object.hasOwn(projects,tool.kind))return {error:'Коснись земли рядом с дорогой'};
  const result=frontage(town,tool.kind,tool.point,tool.move);
  return {...result,cost:tool.move?0:projects[tool.kind][2]};
 }
-export function construct(s,tool){
+export function construct(s,tool,now=Date.now()){
  const t=mutableTown(s);
  if(!t)return fail('invalid-state');
  const plan=design(t,tool);
  if(plan.error)return fail('invalid-plot');
  if(s.coins<plan.cost)return fail('insufficient-coins',plan.cost);
- if(plan.path){
+ if(plan.roads){
+  t.roads=plan.roads;
+ }else if(plan.lots){
+  (t.zones??=[]).push(...plan.lots.map((p,i)=>({...p,phase:0,since:now+i*4000})));
+  grow(t,now);
+ }else if(plan.path){
   (t.roads??=[]).push({path:plan.path.map(({x,z})=>({x,z})),length:plan.length});
  }else{
   const old=tool.move&&sites(t).find(p=>p.id===tool.move);
   if(tool.move&&old?.kind!==tool.kind)return fail('invalid-plot');
   const list=t.frontages??=[];
-  let serial=list.length+1;
-  while(list.some(p=>p.id==='site-'+serial))serial++;
-  const p={level:1,...old,...plan.site,id:old?.door?old.id:'site-'+serial};
-  if(!old&&p.kind==='residence'){
-   const r=residentAt(serial,serial*5);
-   r.id='family-'+serial;r.pet.id='friend-'+serial;p.resident=r;
-  }
+  const p=newSite(t,plan.site,old);
   if(old?.door)list.splice(list.indexOf(old),1);
   else if(old)t.plots[t.plots.indexOf(old)]=plotAt(old.x,old.z,false);
   list.push(p);
@@ -446,4 +451,46 @@ export function finishTrip(t,now){
  const home=sites(t).find(p=>p.id===job.homeId);
  if(home)home.helped=(home.helped||0)+1;
  return job;
+}
+
+function newSite(t,site,old){
+ const list=t.frontages??=[];
+ let serial=list.length+1;
+ while(list.some(p=>p.id==='site-'+serial))serial++;
+ const p={level:1,...old,...site,id:old?.door?old.id:'site-'+serial};
+ if(!old&&p.kind==='residence'){
+  const r=residentAt(serial,serial*5);
+  r.id='family-'+serial;r.pet.id='friend-'+serial;p.resident=r;
+ }
+ return p;
+}
+
+// Advance reserved addresses in order. A stalled development keeps its
+// building frame but can't complete until the missing connection returns.
+export function grow(t,now){
+ if(!t.zones?.length||!Number.isSafeInteger(now))return [];
+ const check=zoneDemand(t),events=[],pending=[];
+ for(const p of t.zones){
+  const reason=check(p);
+  if(reason){
+   if(reason!==p.wait){
+    p.wait=reason;events.push(reason);
+   }
+   pending.push(p);continue;
+  }
+  if(p.wait){delete p.wait;p.since=now-(p.phase===2?12000:p.phase===1?4000:0);events.push('Стройка возобновлена')}
+  const age=now-p.since;
+  const phase=age>=12000?2:age>=4000?1:0;
+  if(age>=22000){
+   const {since,phase,...site}=p;
+   const built=newSite(t,site);
+   t.frontages.push(built);
+   events.push(built.resident?'Новосёлы · '+built.resident.name+' и '+built.resident.pet.name:'Открылся зоомагазин · 4 рабочих места');
+  }else{
+   if(phase>p.phase){p.phase=phase;events.push(phase===1?'Начата закладка фундамента':'Возводятся этажи')}
+   pending.push(p);
+  }
+ }
+ if(events.length)t.zones=pending;
+ return events;
 }

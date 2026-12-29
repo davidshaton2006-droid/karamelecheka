@@ -1,7 +1,9 @@
-import {sites,position,extent,gridRadius,network,sampleRoute} from './streets.js?v=051';
-import {requestFor} from './town.js?v=051';
+import {sites,position,extent,gridRadius,network,sampleRoute} from './streets.js?v=060';
+import {commute,employment} from './planning.js?v=060';
+import {project,custom} from './streets.js?v=060';
+import {requestFor} from './town.js?v=060';
 import * as T from './vendor/three.module.js';
-import {makePrivateCity} from './private-city.js?v=051';
+import {makePrivateCity} from './private-city.js?v=060';
 
 // Original procedural geometry. The same vertex-coloured meshes are used by
 // WebGL and the CPU triangle renderer; no textures or proprietary city assets.
@@ -251,7 +253,7 @@ export function buildParkScene(){
 }
 export function streetNetwork(town){return network(town).route}
 export function addStreetLife(group,town){
- outskirts(group,town);
+ const land=landStream(group,town);
  const moving=[];
  function vehicle(color){
   const b=batch();b.box(color,0,.36,0,.8,.42,1.56);b.box('#345d80',0,.70,-.06,.7,.31,.89);b.box(color,0,.88,-.06,.76,.09,.93);
@@ -261,17 +263,17 @@ export function addStreetLife(group,town){
   }
   return attach(group,b);
  }
- const route=streetNetwork(town),all=sites(town);
+ const route=streetNetwork(town),all=sites(town),{jobs}=employment(town,route);
  let routeNumber=0;
  for(const p of all.filter(p=>p.resident).reverse().slice(0,20)){
-  const trip={home:p,visits:-1,car:null};
+  const trip={home:p,visits:-1,car:null},work=jobs.get(p.id);
   const number=routeNumber++;
   moving.push(time=>{
    if(trip.visits!==(p.visits||0)){
     trip.visits=p.visits||0;
     const job=requestFor(town,p,0);
     const alt={clinic:'vet',market:'shop',garden:'park',inn:'hotel'}[job.kind];
-    const found=route(p,all.filter(q=>q.kind===job.kind||q.kind===alt));
+    const found=work||route(p,all.filter(q=>q.kind===job.kind||q.kind===alt));
     trip.path=found?.path;trip.length=found?.length;
     if(trip.path?.length>1){
      trip.car??=vehicle(['#ff7667','#f7be46','#38b9da','#fff8eb'][number%4]);
@@ -282,6 +284,16 @@ export function addStreetLife(group,town){
   if(!car)return;
   car.visible=path?.length>1;
   if(!car.visible)return;
+  if(work){
+   const state=commute(p,work,Date.now());
+   car.visible=state.moving;
+   if(state.moving){
+    const at=state.at;
+    car.rotation.y=at.angle+(state.back?Math.PI:0);
+    car.position.set(at.x+Math.cos(car.rotation.y)*.41,.2,at.z-Math.sin(car.rotation.y)*.41);
+   }
+   return;
+  }
   const length=trip.length,period=length+7;
   const elapsed=(time*3.4+seed%53)%(2*period);
   const inbound=elapsed>=period,step=Math.min(length,elapsed%period);
@@ -297,11 +309,12 @@ export function addStreetLife(group,town){
   b.ellLow('#c18145',.45,.39,.45,.16,.17,.27);b.ellLow('#ffe8ba',.45,.56,.67,.15,.15,.15);
   for(const i of [-1,1])b.cone('#965632',.45+.09*i,.71,.67,.066,.15,.066);
   const m=attach(group,b,{action:'city:lot:'+p.id});
-  moving.push(t=>{const a=t*.52+seed%9;const angle=p.angle||0,dx=Math.sin(a)*3.05,dz=p.door?3.5:4.46;
+  moving.push(t=>{m.visible=!work||commute(p,work,Date.now()).label==='Дома';const a=t*.52+seed%9;const angle=p.angle||0,dx=Math.sin(a)*3.05,dz=p.door?3.5:4.46;
    m.position.set(x+Math.cos(angle)*dx+Math.sin(angle)*dz,.035*Math.abs(Math.sin(t*7)),z+Math.cos(angle)*dz-Math.sin(angle)*dx);m.rotation.y=angle+(Math.cos(a)>0?Math.PI/2:-Math.PI/2)});
  }
  let courier,journey;
- return time=>{
+ return (time,focus={x:0,z:0})=>{
+  land(focus);
   for(const move of moving)move(time);
   const job=town.delivery;
   if(job!==journey){
@@ -376,14 +389,22 @@ function district(group,town,bounds,terrain,blocked){
   }
   attach(group,b);
  }
+ for(const p of town.zones||[])constructionSite(group,p);
  for(const p of town.frontages||[]){
   frontageMesh(group,p);blocked.push(footprintRect(p.x,p.z,5.6,5.6));
  }
 }
 export function designLayer(tool){
  const group=new T.Group(),b=batch(),plan=tool.plan;
- if(tool.kind==='avenue'){
-  if(plan?.path)street(b,plan.path,true);
+ if(tool.kind==='commute'){
+  group.name='commute';ribbon(b,tool.route,.57,.37,'#37ccff');
+  for(const p of [tool.route[0],tool.route.at(-1)])b.cyl('#ff974b',p.x,.4,p.z,.8,.2,.8);
+ }else if(plan?.lots){
+  for(const p of plan.lots)constructionSite(group,p,true);
+ }else if(tool.kind==='avenue'||tool.kind==='edit'){
+  if(tool.part)ribbon(b,tool.part.selected.path,2.52,.265,'#ff553f');
+  if(plan?.path&&tool.part)ribbon(b,plan.path,1.98,.315,'#00c4da');
+  else if(plan?.path)street(b,plan.path,true);
   for(const p of tool.points)b.cyl('#ffbd39',p.x,.35,p.z,.68,.26,.68);
  }else if(plan?.site){
   const p=plan.site;
@@ -395,25 +416,61 @@ export function designLayer(tool){
  return group;
 }
 
-function outskirts(group,town){
- const b=batch(),width=extent(town).x,depth=extent(town).z;
- for(const side of [-1,1]){
-  b.box('#79c699',side*(width+6),-.41,0,12,.69,depth*2);
-  b.box('#9bce83',0,-.41,side*(depth+6),width*2+24,.69,12);
-  for(let n=-width;n<width;n+=4){
-   const seed=hash(n,side),offset=4+seed%6;
-   const x=n+1,z=side*(depth+offset);
-   for(const [a,d] of [[x,z],[side*(width+offset),n]]){
-    const h=1.6+(seed%7)*.23;
-    b.cyl('#876454',a,.48,d,.13,1.08,.13);
-    b.ellLow(C.foliage[seed%3],a,h*.63,d,h*.46,h*.56,h*.46);
-    b.ellLow('#508f73',a,.015,d,h*.58,.07,h*.45);
-   }
+function constructionSite(group,p,preview=false){
+ const b=batch(),color=p.wait?'#f49947':p.kind==='market'?'#308aff':'#18bc82';
+ b.box(color,0,.112,0,7,.13,7);
+ b.box(preview?'#efffff':'#ffe5ad',0,.19,0,6.45,.06,6.45);
+ b.box(color,0,.24,0,5.9,.05,5.9);
+ for(const x of [-3.3,3.3])for(const z of [-3.3,3.3])b.box('#fff7db',x,.57,z,.16,1,.16);
+ if(p.phase){
+  b.box('#ead2b6',0,.42,0,5.4,.4,4.7);
+  for(const x of [-2.5,0,2.5])for(const z of [-2,2])b.box('#e7c181',x,1.24,z,.24,1.6,.24);
+  if(p.phase===2){
+   for(const y of [2,3.45])b.box('#ffebc5',0,y,0,5.4,.22,4.7);
+   for(const x of [-2.5,0,2.5])for(const z of [-2,2])b.box('#e7c181',x,2.72,z,.24,1.45,.24);
+   b.box('#ffbf32',3,2.7,1,.33,5.3,.33);
+   b.box('#ffbf32',1.25,5.28,1,6,.3,.3);
+   b.box('#314c64',-.95,4.75,1,.07,1,.07);
+   b.box('#f77736',-.95,4.2,1,.44,.28,.44);
   }
-  for(let n=0;n<10;n++){
-   const x=(n-5)*width*.25;
-   b.box('#afe5ee',x,-.74,side*(depth+14+hash(n,side)%6),1+n%4,.02,.17);
-  }
+ }else{
+  b.box('#fffbed',0,.29,0,.42,.05,2);
+  b.box('#fffbed',0,.29,0,2,.05,.42);
  }
- attach(group,b);
+ const mesh=attach(group,b,{x:p.x,z:p.z});mesh.rotation.y=p.angle;
+}
+
+// Generate only the meadow tiles around the camera. Anchoring the details
+// to the world coordinates gives the same landscape on every return visit.
+export function landStream(group,town){
+ const active=new Map(),roads=custom(town),parcels=[...town.zones||[],...town.frontages||[]];
+ const size=48,margin=2,core=gridRadius(town)*12;
+ let last='';
+ return focus=>{
+  const cx=Math.floor(focus.x/size),cz=Math.floor(focus.z/size);
+  if(last===cx+','+cz)return;
+  last=cx+','+cz;
+  const keep=new Set();
+  for(let i=cx-margin;i<=cx+margin;i++)for(let j=cz-margin;j<=cz+margin;j++){
+   const key=i+','+j;keep.add(key);
+   if(active.has(key))continue;
+   const b=batch(),ox=i*size,oz=j*size;
+   b.box('#94cd88',24,-.18,24,size,.26,size);
+   for(let k=0;k<10;k++){
+    const seed=hash(i*37+k,j*73-k),x=2+seed%44,z=2+(seed>>>9)%44;
+    const p={x:ox+x,z:oz+z};
+    if(Math.abs(p.x)<core+14&&Math.abs(p.z)<core+9)continue;
+    if(roads.some(s=>project(p,s).d<3)||parcels.some(q=>Math.hypot(p.x-q.x,p.z-q.z)<5.4))continue;
+    const h=1.1+(seed%7)*.15;
+    b.ellLow('#78b97a',x,.025,z,h*.72,.04,h*.55);
+    b.cyl('#876454',x,.45,z,.1,1,.1);
+    b.ellLow(C.foliage[seed%3],x,h*.75,z,h*.47,h*.58,h*.46);
+    if(k%2===0)b.ellLow('#aed85d',x+.31,h*.91,z-.15,h*.36,h*.45,h*.39);
+   }
+   const mesh=attach(group,b,{x:ox,z:oz});mesh.name='meadow';active.set(key,mesh);
+  }
+  for(const [key,mesh] of active)if(!keep.has(key)){
+   group.remove(mesh);mesh.geometry.dispose();active.delete(key);
+  }
+ };
 }

@@ -3,14 +3,14 @@ export const sites=t=>t.plots.concat(t.frontages||[]);
 export const gridRadius=t=>t.gridRadius??t.radius;
 export const extent=t=>({x:(t.radius+1)*12+36,z:(t.radius+.5)*12+36});
 export const position=p=>p.door?{x:p.x,z:p.z}:{x:p.x===0?0:Math.sign(p.x)*(Math.abs(p.x)+.5)*12,z:p.z*12};
-const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const mix=(a,b,u)=>({x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u});
 const minus=(a,b)=>({x:a.x-b.x,z:a.z-b.z});
 const cross=(a,b)=>a.x*b.z-a.z*b.x;
 const dot=(a,b)=>a.x*b.x+a.z*b.z;
 const clamp=t=>Math.max(0,Math.min(1,t));
 const pointKey=p=>Math.round(p.x*10000)+','+Math.round(p.z*10000);
-function project(p,{a,b}){
+export function project(p,{a,b}){
  const v=minus(b,a),u=clamp(dot(minus(p,a),v)/(dot(v,v)||1));
  const q=mix(a,b,u);
  return {q,d:distance(p,q),u};
@@ -28,7 +28,7 @@ function overlaps(s,t){
  const a=dot(v,minus(t.a,s.a))/length,b=dot(v,minus(t.b,s.a))/length;
  return Math.min(length,Math.max(a,b))-Math.max(0,Math.min(a,b))>.25;
 }
-const edges=path=>path.slice(1).map((b,i)=>({a:path[i],b}));
+export const edges=path=>path.slice(1).map((b,i)=>({a:path[i],b}));
 export function baseStreets(town){
  const result=[],limit=gridRadius(town)*12;
  function link(x,z,dx,dz){result.push({a:{x,z},b:{x:x+dx,z:z+dz}})}
@@ -47,8 +47,8 @@ export function baseStreets(town){
  }
  return result;
 }
-const custom=t=>(t.roads||[]).flatMap(r=>edges(r.path));
-function nearest(point,segments){
+export const custom=t=>(t.roads||[]).flatMap(r=>edges(r.path));
+export function nearest(point,segments){
  let best;
  for(const s of segments){
   const hit=project(point,s);
@@ -78,19 +78,30 @@ function rounded(points){
  }
  path.push(points.at(-1));return path;
 }
-const inside=(t,p,pad)=>Math.abs(p.x)<=extent(t).x-pad&&Math.abs(p.z)<=extent(t).z-pad;
+const finite=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.z);
 const protectedArea=p=>Math.abs(p.x)<11&&Math.abs(p.z)<17;
-const occupied=t=>sites(t).filter(p=>!['vacant','avenue','player','home2','shop','vet','park','hotel'].includes(p.kind));
+function crossesCenter(s){
+ let lo=0,hi=1;
+ for(const [k,r] of [['x',11],['z',17]]){
+  const a=s.a[k],delta=s.b[k]-a;
+  if(!delta){if(Math.abs(a)>=r)return false;continue}
+  const u=(-r-a)/delta,v=(r-a)/delta;
+  lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));
+ }
+ return lo<hi;
+}
+const occupied=t=>sites(t).concat(t.zones||[]).filter(p=>!['vacant','avenue','player','home2','shop','vet','park','hotel'].includes(p.kind));
 export function roadProposal(t,points,curved=true){
  if(points.length<2)return {error:'Укажи следующую точку'};
- if(points.some(p=>!inside(t,p,1.8)))return {error:'За границей города'};
+ if(points.some(p=>!finite(p)))return {error:'Укажи точку на земле'};
  if(edges(points).some(s=>distance(s.a,s.b)<2.5))return {error:'Поставь точки чуть дальше друг от друга'};
  const path=curved?rounded(points):points.slice(),line=edges(path),old=baseStreets(t).concat(custom(t));
  const buildings=occupied(t).map(position);
  let length=0,connected=false;
  for(const [i,s] of line.entries()){
   const d=distance(s.a,s.b);length+=d;
-  for(let j=0;j<=Math.ceil(d);j++)if(protectedArea(mix(s.a,s.b,j/Math.ceil(d))))return {error:'Обойди исторический центр'};
+  if(!Number.isFinite(d)||d<.0001)return {error:'Измени направление поворота'};
+  if(crossesCenter(s))return {error:'Обойди исторический центр'};
   if(buildings.some(p=>project(p,s).d<5.05))return {error:'На пути здание'};
   if(old.some(e=>overlaps(s,e))||line.slice(0,i).some(e=>overlaps(s,e)))return {error:'Здесь уже есть дорога'};
   if(old.some(e=>intersection(s,e)||project(s.a,e).d<.001||project(s.b,e).d<.001))connected=true;
@@ -104,9 +115,9 @@ export function frontage(t,kind,point,skipId){
  const side=cross(v,minus(point,hit.q))<0?-1:1;
  const normal={x:-side*v.z/len,z:side*v.x/len};
  const site={kind,x:hit.q.x+normal.x*5.45,z:hit.q.z+normal.z*5.45,door:hit.q,angle:Math.atan2(-normal.x,-normal.z)};
- if(!inside(t,site,4.2)||protectedArea(site))return {error:'Здесь нет места для здания'};
+ if(!finite(site)||protectedArea(site))return {error:'Здесь нет места для здания'};
  if(streets.some(s=>project(site,s).d<4.96))return {error:'Отступи от поворота или перекрёстка'};
- if(occupied(t).some(p=>p.id!==skipId&&distance(position(p),site)<8.6))return {error:'Рядом уже стоит здание'};
+ if(occupied(t).some(p=>(!skipId||p.id!==skipId)&&distance(position(p),site)<8.6))return {error:'Рядом уже стоит здание'};
  return {site};
 }
 
@@ -118,7 +129,7 @@ export function network(t){
   const p=intersection(all[i],all[j]);
   if(p){cuts[i].push(p);cuts[j].push(p)}
  }
- for(const p of t.frontages||[]){
+ for(const p of [...t.frontages||[],...t.zones||[]]){
   const i=all.findIndex(s=>project(p.door,s).d<.0001);
   if(i>=0)cuts[i].push(p.door);
  }
