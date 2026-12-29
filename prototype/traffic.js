@@ -169,15 +169,36 @@ export function stepTraffic(sim,seconds) {
 }
 
 export function trafficSnapshot(sim) {
-  if(!sim)return {time:0,vehicles:[],signals:[]};
-  const vehicles=[...sim.vehicles.values()].map(v=>({
+  if(!sim)return {time:0,vehicles:[],signals:[],stats:{vehicles:0,active:0,arrived:0,stopped:0,averageSpeed:0,congestion:0,lanes:[]}};
+  const all=[...sim.vehicles.values()];
+  const vehicles=all.map(v=>({
     id:v.id,lane:v.lane,kind:v.kind,speed:v.speed,progress:v.progress,
     distanceRemaining:Math.max(0,v.route.length-v.progress),arrived:v.arrived,
     ...positionAt(v.route,v.progress),
   }));
+  const active=all.filter(v=>!v.arrived);
+  const stopped=active.filter(v=>v.speed<.5);
+  const averageSpeed=active.length?active.reduce((n,v)=>n+v.speed,0)/active.length:0;
+  const averageLimit=active.length?active.reduce((n,v)=>n+v.speedLimit,0)/active.length:0;
+  const lanes=new Map();
+  for(const v of active) {
+    if(!lanes.has(v.lane))lanes.set(v.lane,[]);
+    lanes.get(v.lane).push(v);
+  }
+  const laneStats=[...lanes].map(([lane,items])=>{
+    const avg=items.reduce((n,v)=>n+v.speed,0)/items.length;
+    const limit=items.reduce((n,v)=>n+v.speedLimit,0)/items.length;
+    return {lane,vehicles:items.length,stopped:items.filter(v=>v.speed<.5).length,
+      averageSpeed:avg,congestion:clamp(1-avg/limit,0,1)};
+  });
   const signals=[...sim.signals.values()].map(s=>({
     id:s.id,x:s.x,z:s.z,ns:trafficSignalState(s,sim.time,'ns'),
     ew:trafficSignalState(s,sim.time,'ew'),
   }));
-  return {time:sim.time,vehicles,signals};
+  return {time:sim.time,vehicles,signals,stats:{
+    vehicles:all.length,active:active.length,arrived:all.length-active.length,
+    stopped:stopped.length,averageSpeed,
+    congestion:averageLimit?clamp(1-averageSpeed/averageLimit,0,1):0,
+    lanes:laneStats,
+  }};
 }
