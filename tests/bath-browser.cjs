@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 async function run(browser){
  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  const errors=[];
- page.on('pageerror',e=>errors.push(e.message));
+ page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack)});
  await page.goto('http://127.0.0.1:8080/');
  await page.waitForSelector('#world canvas');
  await page.waitForLoadState('networkidle');
@@ -106,7 +106,10 @@ async function run(browser){
  assert.equal(Number(await page.innerText('#coins')),balance);
  await tap('confirmBuild');
  await tap('chooseTool');await tap('tool:clinic');
- await touch(.56,45);
+ assert.equal(Number(await page.innerText('#coins')),balance-price);
+ await page.waitForSelector('.draft strong');
+ await touch(.56,22);
+ console.log('Clinic preview',canvas,price,await page.innerText('.draft'));
  await tap('confirmBuild');
  const paid=balance-185-price;
  assert.equal(Number(await page.innerText('#coins')),paid);
