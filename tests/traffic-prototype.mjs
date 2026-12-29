@@ -22,7 +22,7 @@ assert.equal(addTrafficVehicle(sim,{id:'eastbound',path:[{x:0,z:0},{x:1,z:0}]}),
 let state=stepTraffic(sim,4);
 const lead=state.vehicles.find(v=>v.id==='eastbound');
 const follow=state.vehicles.find(v=>v.id==='following');
-assert.ok(lead.speed>0);
+assert.ok(lead.progress>7,'leader should advance from its seeded position');
 assert.ok(follow.progress<lead.progress,'following vehicle must not pass its leader');
 assert.ok(state.stats.vehicles===4,'snapshot should report all vehicles');
 assert.ok(state.stats.lanes.some(l=>l.lane==='east'&&l.vehicles===3),'lane stats should group active traffic');
