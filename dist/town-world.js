@@ -1,5 +1,5 @@
 import {sites,position,extent,gridRadius,network,sampleRoute} from './streets.js?v=060';
-import {commute,employment} from './planning.js?v=060';
+import {commute,employment} from './planning.js?v=061';
 import {project,custom} from './streets.js?v=060';
 import {requestFor} from './town.js?v=060';
 import * as T from './vendor/three.module.js';
@@ -274,30 +274,40 @@ export function addStreetLife(group,town){
     const job=requestFor(town,p,0);
     const alt={clinic:'vet',market:'shop',garden:'park',inn:'hotel'}[job.kind];
     const found=work||route(p,all.filter(q=>q.kind===job.kind||q.kind===alt));
-    trip.path=found?.path;trip.length=found?.length;
+    trip.path=found?.path;trip.length=found?.length;trip.destination=found?.destination||work?.destination||null;
     if(trip.path?.length>1){
      trip.car??=vehicle(['#ff7667','#f7be46','#38b9da','#fff8eb'][number%4]);
      trip.car.userData.cityAction='city:lot:'+p.id;
+     trip.car.userData.cityGoal=trip.destination?.name||trip.destination?.kind||'Городская поездка';
+     trip.car.userData.residentId=p.resident.id;
     }
    }
   const {car,path}=trip;
-  if(!car)return;
-  car.visible=path?.length>1;
-  if(!car.visible)return;
+  if(!car||!path||path.length<2)return;
+  // Rebuilding the city reads the latest saved road graph. Newly built roads
+  // therefore become available to resident route planning immediately.
   if(work){
-   const state=commute(p,work,Date.now());
-   car.visible=state.moving;
-   if(state.moving){
-    const at=state.at;
-    car.rotation.y=at.angle+(state.back?Math.PI:0);
-    car.position.set(at.x+Math.cos(car.rotation.y)*.41,.2,at.z-Math.sin(car.rotation.y)*.41);
-   }
+   const state=commute(p,{...work,path:trip.path||work.path,length:trip.length||work.length,
+    destination:trip.destination||work.destination},Date.now());
+   if(!state.at)return;
+   car.visible=true;
+   car.userData.travelPhase=state.phase;
+   car.userData.cityGoal=state.goal||car.userData.cityGoal;
+   car.rotation.y=state.at.angle+(state.back?Math.PI:0);
+   car.position.set(state.at.x+Math.cos(car.rotation.y)*.41,.2,state.at.z-Math.sin(car.rotation.y)*.41);
    return;
   }
-  const length=trip.length,period=length+7;
-  const elapsed=(time*3.4+seed%53)%(2*period);
-  const inbound=elapsed>=period,step=Math.min(length,elapsed%period);
-  const at=sampleRoute(path,inbound?length-step:step);
+  // Residents with another errand complete an outbound and return journey,
+  // waiting at both endpoints instead of wrapping/teleporting at road ends.
+  const length=trip.length,duration=Math.max(6,length/3.4),dwell=8,period=duration*2+dwell*2;
+  const elapsed=((time+seed%53)%period+period)%period;
+  let progress=0,inbound=false,phase='home';
+  if(elapsed<duration){progress=elapsed/duration;phase='outbound'}
+  else if(elapsed<duration+dwell){progress=1;phase='destination'}
+  else if(elapsed<duration*2+dwell){inbound=true;progress=1-(elapsed-duration-dwell)/duration;phase='return'}
+  else{progress=0;phase='home'}
+  const at=sampleRoute(path,length*progress);
+  car.visible=true;car.userData.travelPhase=phase;
   car.rotation.y=at.angle+(inbound?Math.PI:0);
   car.position.set(at.x+Math.cos(car.rotation.y)*.41,.2,at.z-Math.sin(car.rotation.y)*.41);
  });
