@@ -15,7 +15,8 @@ function preparePath(path) {
     if (d < 1e-4) return null;
     cumulative.push(cumulative[i-1]+d);
   }
-  return {points,cumulative,length:cumulative.at(-1)};
+  const signature=points.map(p=>p.x+','+p.z).join(';');
+  return {points,cumulative,length:cumulative.at(-1),signature};
 }
 
 export function createTrafficSimulation(options={}) {
@@ -42,9 +43,12 @@ export function addTrafficVehicle(sim, input) {
   const length=input.length??4.5;
   if (!route || !finite(speedLimit) || speedLimit<=0 ||
       !finite(length) || length<1 || length>30) return false;
+  const lane=input.lane??'default';
+  const initialProgress=input.initialProgress??0;
+  if(typeof lane!=='string'||!lane||!finite(initialProgress)||initialProgress<0||initialProgress>route.length)return false;
   sim.vehicles.set(input.id,{
-    id:input.id,route,lane:input.lane??'default',kind:input.kind??'car',
-    speedLimit,speed:0,length,progress:0,arrived:false,
+    id:input.id,route,lane,kind:input.kind??'car',
+    speedLimit,speed:0,length,progress:initialProgress,arrived:initialProgress>=route.length-1e-4,
   });
   return true;
 }
@@ -124,16 +128,16 @@ function substep(sim,dt) {
     // Same-lane following: maintain a physical gap and a time headway.
     let leader=null;
     for(const other of vehicles) {
-      if(other===v||other.lane!==v.lane)continue;
+      if(other===v||other.lane!==v.lane||other.route.signature!==v.route.signature)continue;
       const gap=other.progress-v.progress;
       if(gap>0&&(!leader||gap<leader.gap))leader={vehicle:other,gap};
     }
     if(leader) {
       const safe=sim.config.safeGap+v.speed*sim.config.headway;
-      const available=leader.gap-v.length-leader.vehicle.length*.5;
+      const available=leader.gap-(v.length+leader.vehicle.length)*.5;
       if(available<safe+8) {
-        const factor=clamp((available-sim.config.safeGap)/(safe+8-sim.config.safeGap),0,1);
-        desired=Math.min(desired,leader.vehicle.speed*factor);
+        const followingSpeed=Math.max(0,leader.vehicle.speed+(available-safe)/Math.max(.1,sim.config.headway));
+        desired=Math.min(desired,followingSpeed);
       }
     }
     const signal=nextSignal(v,sim);
