@@ -30,5 +30,7 @@ jobs:
         run: node tests/road-network-prototype.mjs
       - name: Check resident route planning syntax
         run: node --check dist/planning.js
+      - name: Check town scene integration syntax
+        run: node --check dist/town-world.js
       - name: Test persistent resident traffic agents
         run: node tests/planning-traffic.mjs
