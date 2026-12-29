@@ -18,18 +18,28 @@ export function employment(t,route=network(t).route){
  return {jobs,capacity,free};
 }
 
-// Every family has its own staggered workday. Derive position from the clock
-// so opening a menu or rebuilding the scene doesn't restart the commute.
+// Each resident has a persistent, clock-derived daily commute. Cars stay
+// parked at the route endpoints during work/home dwell periods; they never
+// disappear at the end of a road or jump back to the route origin.
 export function commute(home,trip,now){
- if(!trip)return {label:'Ищет работу',moving:false};
- const duration=Math.max(6,trip.length/3.6),period=duration*2+30;
+ if(!trip||!Array.isArray(trip.path)||trip.path.length<2||!Number.isFinite(trip.length)||trip.length<=0)
+  return {label:'Ищет дорогу',goal:null,moving:false,back:false,phase:'idle',at:null};
+ const duration=Math.max(6,trip.length/3.6),workDwell=18,homeDwell=12,period=duration*2+workDwell+homeDwell;
  let seed=0;
- for(const c of home.id)seed=(seed*31+c.charCodeAt(0))%997;
- const time=(now/1000+seed*3.71)%period;
- const back=time>=duration+18,u=(back?time-duration-18:time)/duration;
- const moving=u<1&&trip.length>.01;
- return {moving,back,label:moving?(back?'Едет домой':'Едет на работу'):(back?'Дома':'На работе'),
-  at:moving?sampleRoute(trip.path,trip.length*(back?1-u:u)):null};
+ for(const c of String(home.id||''))seed=(seed*31+c.charCodeAt(0))%997;
+ const time=((now/1000+seed*3.71)%period+period)%period;
+ let progress=0,back=false,moving=false,phase='home',label='Дома';
+ if(time<duration){
+  progress=time/duration;moving=true;phase='to-work';label='Едет на работу';
+ }else if(time<duration+workDwell){
+  progress=1;phase='working';label='На работе';
+ }else if(time<duration*2+workDwell){
+  back=true;progress=1-(time-duration-workDwell)/duration;moving=true;phase='to-home';label='Едет домой';
+ }else{
+  progress=0;phase='home';label='Дома';
+ }
+ const at=sampleRoute(trip.path,trip.length*progress);
+ return {moving,back,phase,label,goal:trip.destination?.name||trip.destination?.kind||'Работа',at};
 }
 
 export function zonePlan(t,kind,point){
