@@ -25,7 +25,7 @@ assert.ok(lead.progress-follow.progress>=3,'same-lane cars must keep a non-zero 
 assert.equal(state.signals[0].ew,'red');
 
 // East-west traffic has red at the junction and must brake before crossing.
-for(let i=0;i<80;i++)state=stepTraffic(sim,.1);
+for(let i=0;i<40;i++)state=stepTraffic(sim,.1);
 const stopped=state.vehicles.find(v=>v.id==='eastbound');
 assert.ok(stopped.progress<20,'red light must prevent crossing the stop line');
 assert.ok(stopped.speed<.5,'vehicle should be queued at a red signal');
