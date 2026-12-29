@@ -1,4 +1,4 @@
-import {section,employment,commute} from './planning.js?v=060';
+import {section,employment,commute} from './planning.js?v=061';
 import {sites,position,snap,gridRadius} from './streets.js?v=060';
 import {World} from './world.js?v=060';
 import {icon,hydrateIcons,actionIcon} from './icons.js?v=060';
