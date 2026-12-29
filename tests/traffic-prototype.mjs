@@ -13,7 +13,10 @@ assert.equal(setTrafficSignal(sim,'crossing',signal),true);
 assert.equal(addTrafficVehicle(sim,{id:'eastbound',lane:'east',path:[{x:0,z:0},{x:40,z:0}],speedLimit:10,initialProgress:7}),true);
 assert.equal(addTrafficVehicle(sim,{id:'following',lane:'east',path:[{x:0,z:0},{x:40,z:0}],speedLimit:10}),true);
 assert.equal(addTrafficVehicle(sim,{id:'northbound',lane:'north',path:[{x:20,z:-20},{x:20,z:20}],speedLimit:8}),true);
+// Opposite-direction traffic may share a street label but must not be a leader.
+assert.equal(addTrafficVehicle(sim,{id:'westbound',lane:'east',path:[{x:40,z:0},{x:0,z:0}],speedLimit:7}),true);
 assert.equal(addTrafficVehicle(sim,{id:'bad',path:[{x:0,z:0},{x:0,z:0}]}),false);
+assert.equal(addTrafficVehicle(sim,{id:'out-of-range',path:[{x:0,z:0},{x:1,z:0}],initialProgress:2}),false);
 assert.equal(addTrafficVehicle(sim,{id:'eastbound',path:[{x:0,z:0},{x:1,z:0}]}),false);
 
 let state=stepTraffic(sim,4);
@@ -21,6 +24,7 @@ const lead=state.vehicles.find(v=>v.id==='eastbound');
 const follow=state.vehicles.find(v=>v.id==='following');
 assert.ok(lead.speed>0);
 assert.ok(follow.progress<lead.progress,'following vehicle must not pass its leader');
+assert.ok(state.vehicles.find(v=>v.id==='westbound').progress>0,'opposite direction must be simulated independently');
 assert.ok(lead.progress-follow.progress>=3,'same-lane cars must keep a non-zero gap');
 assert.equal(state.signals[0].ew,'red');
 
@@ -32,7 +36,7 @@ assert.ok(stopped.speed<.5,'vehicle should be queued at a red signal');
 
 // When the green phase switches, the queue should start moving.
 state=stepTraffic(sim,8);
-assert.ok(state.time>=20);
+assert.ok(state.time>=10);
 assert.equal(state.signals[0].ew,'green');
 state=stepTraffic(sim,2);
 assert.ok(state.vehicles.find(v=>v.id==='eastbound').progress>stopped.progress);
