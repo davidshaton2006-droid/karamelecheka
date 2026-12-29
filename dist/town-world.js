@@ -1,9 +1,8 @@
-import {sites,position,extent,gridRadius,network,sampleRoute,baseStreets,nearest,distance as roadDistance} from './streets.js?v=061';
-import {createResidentTraffic,syncResidentTraffic,stepResidentTraffic,residentTrafficSnapshot} from './resident-traffic.js?v=061';
-import {prepareTrafficPath,trafficVisualPose,findParkingPose,trafficParkedPose} from './traffic-visual.js?v=061';
-import {project,custom} from './streets.js?v=061';
+import {sites,position,siteAngle,siteDoor,extent,gridRadius,network,sampleRoute,baseStreets,nearest,distance as roadDistance} from './streets.js?v=070';
+import {createResidentTraffic,syncResidentTraffic,stepResidentTraffic,residentTrafficSnapshot} from './resident-traffic.js?v=070';
+import {prepareTrafficPath,trafficVisualPose,findParkingPose,trafficParkedPose} from './traffic-visual.js?v=070';
+import {project,custom} from './streets.js?v=070';
 import * as T from './vendor/three.module.js';
-import {makePrivateCity} from './private-city.js?v=061';
 
 // Original procedural geometry. The same vertex-coloured meshes are used by
 // WebGL and the CPU triangle renderer; no textures or proprietary city assets.
@@ -58,18 +57,14 @@ function facade(b,x,z,y,w,h,angle=0,accent=C.trim){const part=(color,dx,dy,dz,sx
 function door(b,x,z,y,w,h,accent){b.box(C.trim,x,y,z,w+.18,h+.12,.16);b.box(accent,x,y,z+.10,w,h,.075);b.box(C.paneLight,x,y+h*.24,z+.15,w*.65,h*.35,.04);b.ell('#cfb174',x+w*.31,y-.10,z+.18,.045,.045,.045)}
 function paw(b,x,y,z,color,s=1){b.ell(color,x,y,z,s*.28,s*.20,.06);for(let i=0;i<4;i++)b.ell(color,x+(i-1.5)*s*.19,y+s*(i===0||i===3?.25:.32),z,s*.095,s*.12,.05)}
 function pond(b,terrain,x,z,r){groundDisc(terrain,'#a9aa90',x,z,r+.22,.16);b.cyl('#c4bba3',x,.23,z,r+.09,.16,r+.09);b.cyl('#588b95',x,.325,z,r-.12,.04,r-.12);b.cyl('#75adb0',x,.35,z,r*.72,.024,r*.72);b.cyl('#aacac2',x-.08*r,.365,z+.05*r,r*.39,.018,r*.50);for(let i=0;i<5;i++){const a=i*2.39;let xx=x+Math.cos(a)*r*.7,zz=z+Math.sin(a)*r*.64;b.ell('#719b76',xx,.39,zz,.17,.035,.14);if(i%2===0)b.ell('#e8a8a5',xx,.44,zz,.075,.06,.075)}}
-// The owner's imported urban district is the permanent centre. Its geometry,
-// vertex colours, scale and landmark locations are not replaced. Reserved
-// logical service plots reference these landmarks; only non-reserved plots
-// create new buildings beyond the imported footprint.
+// Editable urban centre: the old archived model is not instantiated. The
+// authoritative site coordinates and active base streets come from streets.js.
+// Stable logical plot IDs and six interior destinations are still the same.
 const CORE_ACTION={player:'home',home2:'home2',park:'park',shop:'shop',vet:'vet',hotel:'hotel'};
+const CORE_LABEL={player:'Дом 1',home2:'Дом 2',park:'Парк',shop:'Магазин',vet:'Ветклиника',hotel:'Зоогостиница'};
 const CITY_PALETTE=[['#ffd49e','#4378a3','#e57853'],['#fbeada','#4080aa','#22a6ad'],['#badfee','#42699c','#5686c4'],['#ffb497','#377293','#ffeacf'],['#eadbff','#51689b','#9867bb']];
-const CORE_FALLBACK_BOUNDS=new T.Box3(new T.Vector3(-9.55,-.54,-12.30),new T.Vector3(9.59,5.36,12.40));
-// Stable world positions preserve the saved logical plot IDs and their order.
-// x=±1 becomes the adjacent block at ±18; its nearest edge is ±12,
-// outside the original x±9.58. The central x=0 column has only |z|>=2
-// developments; their edges start at |z|=18, beyond the original z±12.40.
-export function townPlotPosition(p){return {x:p.x===0?0:Math.sign(p.x)*(Math.abs(p.x)+.5)*TOWN_SPACING,z:p.z*TOWN_SPACING}}
+const CORE_BOUNDS=new T.Box3(new T.Vector3(-11.5,0,-12.8),new T.Vector3(11.5,7.2,12.8));
+export function townPlotPosition(p){return position(p)}
 function footprintRect(x,z,w,d){return {minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2}}
 function urbanWindow(b,x,z,y,w,h,a,c=C.pane){const f=(color,dx,dy,dz,sx,sy,sz)=>b.box(color,x+dx*Math.cos(a)+dz*Math.sin(a),y+dy,z-dx*Math.sin(a)+dz*Math.cos(a),sx,sy,sz,0,a,0);f('#d7d3c8',0,0,.03,w+.09,h+.09,.08);f(c,0,0,.08,w,h,.04);f('#899ea3',-w*.17,h*.15,.111,w*.43,h*.43,.025);f('#c9c9bd',0,0,.125,.036,h,.025)}
 function apartment(b,t,p,seed,lite){
@@ -139,90 +134,133 @@ function serviceSite(b,p,seed,lite){
 }
 
 
-function groundRect(b,c,x0,z0,x1,z1,y=.015,h=.035){const w=x1-x0,d=z1-z0;if(w>.001&&d>.001)b.box(c,(x0+x1)/2,y,(z0+z1)/2,w,h,d)}
-function roadRect(b,x0,z0,x1,z1){groundRect(b,'#546780',x0,z0,x1,z1,.017,.029)}
-function sidewalkRect(b,x0,z0,x1,z1){groundRect(b,'#c3c3b5',x0,z0,x1,z1,.063,.078)}
-function lane(b,x,z,w,d){groundRect(b,'#e2d7b1',x-w/2,z-d/2,x+w/2,z+d/2,.037,.009)}
-function boulevardTree(b,x,z,seed){b.cyl('#858f83',x,.11,z,.57,.13,.57);b.cyl('#a6af9c',x,.18,z,.48,.05,.48);b.cyl('#88735e',x,.83,z,.10,1.35,.10);for(const [i,dx,dz,s] of [[0,0,0,.57],[1,-.28,.06,.42],[2,.27,.12,.42]])b.ellLow(C.foliage[(seed+i)%4],x+dx,1.53+i*.085,z+dz,s,s*.90,s*.83)}
-function citySurround(b,c,radius){
+// Separate, original high-rise architectural kits for the six permanent
+// addresses. All of this geometry belongs to one editable plot, never to a
+// monolithic mesh. The +Z side is the street entrance; rotation follows door.
+const coreAngle=p=>siteAngle(p);
+function coreParcel(b,kind){
+ // A compact 5.6×7.5m urban plot; the front avenue and pedestrian access
+ // remain clear around the central street. The plot moves with its building.
+ b.box('#9d9e92',0,.035,0,5.17,.09,6.75);b.box('#d7c9ad',0,.112,0,5.04,.065,6.64);
+ b.box(kind==='park'?'#8eb878':'#a5b894',0,.151,-.45,4.88,.035,5.65);
+ path(b,0,2.82,1.72,2.74,'#e2d2b6',.18);
+ for(const x of [-2.18,2.18]){b.box('#b6aa91',x,.183,2.68,.64,.075,1.24);b.box('#819b76',x,.228,2.68,.55,.06,1.15);b.ellLow('#9bbd83',x,.40,2.44,.28,.23,.27);b.ellLow('#759f72',x,.38,2.92,.29,.21,.26)}
+}
+function stripeWindow(b,x,z,y,w,h,angle,glass){const f=(c,dx,dy,dz,sx,sy,sz)=>b.box(c,x+dx*Math.cos(angle)+dz*Math.sin(angle),y+dy,z-dx*Math.sin(angle)+dz*Math.cos(angle),sx,sy,sz,0,angle,0);f('#c7c7ba',0,0,.012,w+.08,h+.07,.07);f(glass,0,0,.061,w,h,.045);f('#84a8b4',-w*.19,h*.15,.089,w*.30,h*.53,.024);f('#dad5c5',0,0,.098,.041,h,.028)}
+function windowRows(b,body,glass,accent,{floors,W,D,Z,H,style=0}){
+ const story=(H-.28)/floors,front=Z+D/2,back=Z-D/2;
+ for(let i=1;i<floors;i++){
+  const y=.58+i*story;
+  for(const side of [-1,1])for(const x of [-1.42,-.48,.48,1.42])stripeWindow(b,side*x,side===1?front:back,y,.62,Math.min(.46,story*.61),side===1?0:Math.PI,glass);
+  for(const side of [-1,1])for(const z of [-1.12,.12,1.17])stripeWindow(b,side*W/2,Z+z,y,.61,Math.min(.45,story*.60),side*Math.PI/2,glass);
+  // Deep balcony shadows and slim glass railings, not solid painted squares.
+  if(style===0||style===2){b.box('#a5a6a0',1.04,y-.29,front+.235,1.59,.085,.43);b.box('#416f84',1.04,y-.13,front+.43,1.55,.27,.055);b.box('#d9dacf',1.04,y+.04,front+.46,1.61,.045,.045)}
+  if(style!==1)b.box(body,0,y-.37,Z,W+.035,.07,D+.035);
+ }
+ for(const side of [-1,1])b.box(accent,side*(W/2-.07),.33+H/2,Z,.13,H,D+.045);
+}
+function roofDetails(b,W,D,Z,H,accent,variant){
+ b.box('#ded8c6',0,H+.37,Z,W+.10,.15,D+.10);b.box('#758693',0,H+.46,Z,W-.09,.045,D-.09);
+ for(const x of [-W/2,W/2])b.box('#c8c8bc',x,H+.56,Z,.09,.22,D+.08);
+ for(const z of [Z-D/2,Z+D/2])b.box('#c8c8bc',0,H+.56,z,W+.08,.22,.09);
+ b.box('#c0bbac',W*.19,H+.73,Z-.69,1.10,.46,1.02);b.box(accent,W*.19,H+.985,Z-.69,1.15,.08,1.07);
+ for(let i=0;i<3;i++){let x=-W*.22+i*.33;b.box('#667886',x,H+.54,Z-.51,.26,.16,.46);b.box('#a7bdc1',x,H+.64,Z-.51,.28,.035,.48)}
+ if(variant===1){b.box('#8aa2ad',-.50,H+.48,Z+1.14,1.76,.055,.89);b.box('#bfcdd0',-.50,H+.54,Z+1.14,1.72,.05,.83);b.box('#809a7c',1.30,H+.58,Z+1.10,.48,.18,.49)}
+}
+function coreTower(b,p){
+ const kind=p.kind,level=Math.min(4,Math.max(1,p.level||1)),home=kind==='player'||kind==='home2';
+ const specs={player:['#e4ca9e','#386c8e','#b76648',6,0],home2:['#ccd8d4','#3c7b93','#668f86',7,1],shop:['#efdbc1','#487a91','#c38b47',4,1],vet:['#e2e7dc','#4c8c9a','#d97069',4,2],hotel:['#decfbe','#486780','#9e7656',6,2]};
+ const [stone,glass,accent,baseFloors,style]=specs[kind],floors=baseFloors+level-1,story=.75,H=floors*story+.28,W=4.55,D=4.35,Z=-.72,front=Z+D/2;
+ coreParcel(b,kind);
+ // Ground floor façade and recessed side volumes on a stone plinth.
+ b.box('#8e9288',.11,.191,Z-.13,W+.37,.055,D+.39);b.box('#a7aa9e',0,.25,Z,W+.10,.13,D+.12);
+ b.box(stone,0,.32+H/2,Z,W,H,D);
+ b.box(style===1?'#b4c7c7':'#d0bfaa',0,.75,Z,W+.07,.96,D+.06);
+ b.box(accent,0,1.26,Z,W+.12,.12,D+.10);
+ windowRows(b,stone,glass,accent,{floors,W,D,Z,H,style});
+ // Ground-level recessed entrance, side glazing, sheltered sidewalk canopy.
+ for(const x of [-1.43,1.43]){stripeWindow(b,x,front,.83,1.11,.85,0,glass);b.box('#c0b6a1',x,.35,front+.05,1.24,.16,.17)}
+ for(const side of [-1,1])for(const z of [-1.03,1.03])stripeWindow(b,side*W/2,Z+z,.83,1.10,.81,side*Math.PI/2,glass);
+ door(b,0,front+.02,.88,.82,1.20,home?'#6b8f86':'#597f8f');
+ b.box('#aeb4ae',0,1.58,front+.32,1.68,.095,.66);b.box(accent,0,1.65,front+.35,1.72,.054,.71);
+ for(const x of [-.71,.71])b.box('#708487',x,.86,front+.60,.075,1.42,.075);
+ b.box('#c7baa3',0,.19,front+.30,1.52,.13,.56);b.box('#e7d4b5',0,.255,front+.13,1.36,.09,.31);
+ // A vertical accent and contrasting rooftop service structures make each
+ // address recognisable even when the camera is in city overview.
+ if(home){
+  const x=kind==='player'?-.97:1.04,bw=.94;
+  b.box(accent,x,H/2+.31,front+.076,bw,H-.18,.075);
+  for(let i=1;i<floors;i++)b.box(glass,x,.55+i*story,front+.126,.48,.41,.065);
+  b.box('#d7c3a2',0,1.80,front+.055,.53,.32,.11);paw(b,0,1.75,front+.135,'#805b49',.40);
+ }else if(kind==='vet'){
+  b.box('#f1efdf',0,1.99,front+.09,1.04,.54,.11);b.box('#cf665f',0,1.99,front+.17,.14,.38,.06);b.box('#cf665f',0,1.99,front+.17,.38,.14,.06);
+  b.box('#cf665f',0,H+.85,Z+D*.33,.24,.68,.13);b.box('#cf665f',0,H+.85,Z+D*.33,.68,.24,.13);
+ }else if(kind==='shop'){
+  b.box('#d8a56b',0,1.96,front+.07,2.34,.45,.14);
+  // Geometric bag sign and a restrained striped awning above the shopfront.
+  b.box('#f6e3b7',0,1.93,front+.17,.33,.24,.075);b.box('#f6e3b7',-.12,2.10,front+.17,.05,.13,.065);b.box('#f6e3b7',.12,2.10,front+.17,.05,.13,.065);b.box('#f6e3b7',0,2.16,front+.17,.28,.044,.065);
+  for(let i=0;i<7;i++)b.box(i%2?'#f3e2bf':'#ad7759',(i-3)*.50,1.52,front+.36,.50,.08,.68,-.17);
+ }else{
+  b.box('#b38e69',0,H-.36,front+.075,1.46,.49,.11);paw(b,0,H-.42,front+.16,'#f5ddb0',.62);
+  for(const x of [-1.92,1.92])b.box('#a28c76',x,H/2+.31,front+.04,.17,H-.08,.12);
+ }
+ roofDetails(b,W,D,Z,H,accent,style);
+ // Entrance extension is added once by entrancePath; avoid overlapping
+ // coplanar courtyard paving from a second path.
+ return {labelY:H+1.0,blocked:[footprintRect(0,Z+.06,W+.20,D+.42)]};
+}
+function corePark(b,p){
+ coreParcel(b,'park');b.box('#86ab74',0,.161,-.5,4.90,.045,5.55);path(b,0,.10,1.04,5.80,'#dbcbab',.20);path(b,0,-.52,4.76,1.04,'#dbcbab',.20);
+ // A genuine small square, with a pond/fountain, benches and foliage. Only
+ // solid objects are obstacles; the cross paths and lawn remain walkable.
+ groundDisc(b,'#ded0ae',0,-.70,1.22,.24);b.cyl('#8fada8',0,.30,-.70,1.09,.18,1.09);b.cyl('#4aa9b7',0,.408,-.70,.88,.035,.88);b.cyl('#b6d4cb',0,.67,-.70,.09,.49,.09);b.ellLow('#c9ebe0',0,.92,-.70,.16,.13,.16);
+ for(const [x,z,s] of [[-1.98,-2.54,.88],[1.93,-2.52,.82],[-1.93,1.25,.72],[1.98,1.28,.72]])tree(b,x,z,s,(Math.round(x+3)*2+Math.round(z+4))%4);
+ bench(b,-1.65,-.64,Math.PI/2);bench(b,1.65,-.64,-Math.PI/2);bench(b,-1.30,1.88,0);lamp(b,2.02,2.34);lamp(b,-2.02,2.34);
+ for(const x of [-1.82,1.83])flowerbed(b,x,-1.72,.83,.53);
+ return {labelY:2.42,blocked:[footprintRect(0,-.70,2.30,2.30),footprintRect(-1.65,-.64,.52,1.55),footprintRect(1.65,-.64,.52,1.55)]};
+}
+function entrancePath(b,p,q,angle,town){const door=siteDoor(p,town);if(!door||!Number.isFinite(door.x)||!Number.isFinite(door.z))return;const dx=door.x-q.x,dz=door.z-q.z,local={x:dx*Math.cos(angle)-dz*Math.sin(angle),z:dx*Math.sin(angle)+dz*Math.cos(angle)},a={x:0,z:3.22},vx=local.x-a.x,vz=local.z-a.z,d=Math.hypot(vx,vz);if(d<=1.25)return;const length=d-1.20;b.box('#d4bc96',a.x+vx/d*length/2,.208,a.z+vz/d*length/2,1.03,.024,length,0,Math.atan2(vx,vz),0)}
+function worldBlocked(rect,x,z,angle){const corners=[[rect.minX,rect.minZ],[rect.minX,rect.maxZ],[rect.maxX,rect.minZ],[rect.maxX,rect.maxZ]].map(([a,b])=>[x+a*Math.cos(angle)+b*Math.sin(angle),z-a*Math.sin(angle)+b*Math.cos(angle)]);return {minX:Math.min(...corners.map(p=>p[0])),maxX:Math.max(...corners.map(p=>p[0])),minZ:Math.min(...corners.map(p=>p[1])),maxZ:Math.max(...corners.map(p=>p[1]))}}
+
+
+function citySurround(b,radius){
  const halfX=(radius+1)*TOWN_SPACING,halfZ=(radius+.5)*TOWN_SPACING;
- // The base extends underneath the supplied map, below every imported vertex.
- // The actual landscaped surface is four disjoint strips, avoiding the core;
- // roads are explicit boulevard/grid strips rather than the former grey slab.
- b.box('#7bbfb0',0,-.75,0,halfX*2+6,.34,halfZ*2+6);
- const lawn='#9ed592';groundRect(b,lawn,-halfX,-halfZ,halfX,c.min.z,-.018,.034);groundRect(b,lawn,-halfX,c.max.z,halfX,halfZ,-.018,.034);groundRect(b,lawn,-halfX,c.min.z,c.min.x,c.max.z,-.018,.034);groundRect(b,lawn,c.max.x,c.min.z,halfX,c.max.z,-.018,.034);
- const left=c.min.x,right=c.max.x,top=c.min.z,bottom=c.max.z,gap=1.45,curb=.70;
- // Narrow pavements against the exact original boundaries, with open roads
- // through the centre of each side. The western/eastern facade buffer fits
- // the 2.4m space to the nearest development (plot centres ±18).
- for(const [edge,side] of [[left,-1],[right,1]]){const a=Math.min(edge,edge+side*curb),d=Math.max(edge,edge+side*curb);sidewalkRect(b,a,top,d,-gap);sidewalkRect(b,a,gap,d,bottom);const e=edge+side*curb,f=side*13.05;roadRect(b,Math.min(e,f),top-.15,Math.max(e,f),bottom+.15);roadRect(b,Math.min(edge,f),-gap,Math.max(edge,f),gap);for(let z=top+1;z<bottom;z+=3.3)lane(b,(e+f)*.5,z,.06,.65)}
- for(const [edge,side] of [[top,-1],[bottom,1]]){const a=Math.min(edge,edge+side*curb),d=Math.max(edge,edge+side*curb);sidewalkRect(b,left,a,-gap,d);sidewalkRect(b,gap,a,right,d);const e=edge+side*curb,f=edge+side*3.40;roadRect(b,left-.6,Math.min(e,f),right+.6,Math.max(e,f));roadRect(b,-gap,Math.min(edge,f),gap,Math.max(edge,f));for(let x=left+1;x<right;x+=3.3)lane(b,x,(e+f)*.5,.65,.06);
-  // Garden boulevard beyond the cross street, with a central path opening.
-  const m=edge+side*4.8;for(const x of [-5.75,5.75]){groundRect(b,'#a6b59b',x-3.35,m-.87,x+3.35,m+.87,.065,.128);sidewalkRect(b,x-3.35,m-1.20,x+3.35,m-.90);sidewalkRect(b,x-3.35,m+.90,x+3.35,m+1.20);for(const dx of [-2.15,.15,2.15])boulevardTree(b,x+dx,m,(Math.round(x+dx)+side+24)%4);bench(b,x-.95,m+.25,side<0?Math.PI:0)}
-  const near=edge+side*3.40,far=side*18;roadRect(b,-1.45,Math.min(near,far),1.45,Math.max(near,far));
- }
- // Lateral streets connect the original roads to the expansion. Longitudinal
- // road strips lie between adjacent parcel edges, with restrained lane paint.
- for(const side of [-1,1]){const edge=side<0?left:right,xmin=Math.min(edge,side*halfX),xmax=Math.max(edge,side*halfX);roadRect(b,xmin,-1.45,xmax,1.45);
-  for(let k=2;k<=radius;k++){let x=side*k*TOWN_SPACING;roadRect(b,x-1.0,-halfZ,x+1.0,halfZ);for(let z=-halfZ+2;z<halfZ;z+=4.0)lane(b,x,z,.06,.70)}
-  for(let j=-radius;j<radius;j++){let z=(j+.5)*TOWN_SPACING;roadRect(b,Math.min(side*12,side*halfX),z-1.0,Math.max(side*12,side*halfX),z+1.0);for(let x=side*14;Math.abs(x)<halfX;x+=side*4.0)lane(b,x,z,.65,.06)}
- }
- // North and south connecting streets only cross the middle column outside
- // the supplied rectangle. They join the side grid and the expansion lots.
- for(let j=-radius;j<radius;j++){const z=(j+.5)*TOWN_SPACING;if(z+1<top||z-1>bottom){roadRect(b,-12.1,z-1.0,12.1,z+1.0);for(let x=-10;x<11;x+=4.0)lane(b,x,z,.65,.06)}}
- // Continue the inner avenues around the core and connect the wide centre lots.
- for(const side of [-1,1]){
-  roadRect(b,side*12-1,-halfZ,side*12+1,top);
-  roadRect(b,side*12-1,bottom,side*12+1,halfZ);
-  for(let j=2;j<=radius;j++){
-   const z=j*12*side;
-   for(const x of [-8.5,8.5]){
-    groundRect(b,'#85c78a',x-2.95,z-4.9,x+2.95,z+4.9,.05,.08);
-    for(const dz of [-3.6,3.6])boulevardTree(b,x,z+dz,(j+side)%4);
-   }
-  }
- }
- // Zebra crossings at the original boundary openings and boulevard corners.
- for(const side of [-1,1]){const ex=side<0?left:right,ez=side<0?top:bottom;for(let i=-3;i<=3;i++){lane(b,ex+side*.82,i*.32,.45,.15);lane(b,i*.32,ez+side*.82,.15,.45)}}
- return new T.Box3(new T.Vector3(-halfX,c.min.y,-halfZ),new T.Vector3(halfX,Math.max(c.max.y,9),halfZ));
+ // Continuous land, including the former inaccessible rectangle. No asphalt
+ // is baked into this ground; edited/sold road segments are represented only
+ // by the current authoritative road graph below.
+ b.box('#9ed592',0,-.06,0,halfX*2+6,.12,halfZ*2+6);
+ return new T.Box3(new T.Vector3(-halfX,0,-halfZ),new T.Vector3(halfX,9,halfZ));
 }
 function urbanParcel(b,x,z,lite){
  b.box('#a6a79e',x,.038,z,10.05,.13,10.05);b.box('#eddfc9',x,.104,z,9.86,.055,9.86);b.box('#8fc98a',x,.128,z,8.60,.044,8.60);
- for(const side of [-1,1]){b.box('#e6dfc8',x+side*5.74,.018,z,.07,.015,3.10);b.box('#e6dfc8',x,.018,z+side*5.74,3.10,.015,.07)}
+ // No baked road markings on the parcel edges: roads may be demolished.
  if(!lite)for(let i=-2;i<=2;i++){b.box('#b9bab0',x+i*1.57,.139,z-4.58,.025,.009,.62);b.box('#b9bab0',x+i*1.57,.139,z+4.58,.025,.009,.62)}
 }
-// Cache a conservative top-down collision footprint derived from the original
-// asset, not guessed boxes around marker names. Triangle height is sampled on
-// a .70m grid, then contiguous cells are merged to keep route planning cheap.
-let coreBlockedCache=null;
-function coreBlocked(mesh,bounds){
- if(coreBlockedCache)return coreBlockedCache.map(r=>({...r}));
- const step=.70,x0=bounds.min.x,z0=bounds.min.z,nx=Math.ceil((bounds.max.x-x0)/step),nz=Math.ceil((bounds.max.z-z0)/step),grid=new Uint8Array(nx*nz),g=mesh.geometry,p=g.attributes.position,ind=g.index;
- const min=(a,b,c)=>Math.min(a,b,c),max=(a,b,c)=>Math.max(a,b,c);
- for(let k=0;k<(ind?ind.count:p.count);k+=3){const a=ind?ind.getX(k):k,b=ind?ind.getX(k+1):k+1,c=ind?ind.getX(k+2):k+2;const ay=p.getY(a),by=p.getY(b),cy=p.getY(c);if(max(ay,by,cy)<.62)continue;const ax=p.getX(a),az=p.getZ(a),bx=p.getX(b),bz=p.getZ(b),cx=p.getX(c),cz=p.getZ(c),den=(bx-ax)*(cz-az)-(bz-az)*(cx-ax);if(Math.abs(den)<1e-9)continue;
-  const ix0=Math.max(0,Math.floor((min(ax,bx,cx)-x0)/step)),ix1=Math.min(nx-1,Math.floor((max(ax,bx,cx)-x0)/step)),iz0=Math.max(0,Math.floor((min(az,bz,cz)-z0)/step)),iz1=Math.min(nz-1,Math.floor((max(az,bz,cz)-z0)/step));
-  for(let iz=iz0;iz<=iz1;iz++)for(let ix=ix0;ix<=ix1;ix++){if(grid[iz*nx+ix])continue;const x=x0+(ix+.5)*step,z=z0+(iz+.5)*step,u=((x-ax)*(cz-az)-(z-az)*(cx-ax))/den,v=((bx-ax)*(z-az)-(bz-az)*(x-ax))/den;if(u>=-.0001&&v>=-.0001&&u+v<=1.0001&&ay+(by-ay)*u+(cy-ay)*v>=.62)grid[iz*nx+ix]=1}
- }
- const out=[],prev=new Map();for(let iz=0;iz<nz;iz++){const cur=new Map();for(let ix=0;ix<nx;){if(!grid[iz*nx+ix]){ix++;continue}const a=ix;while(ix<nx&&grid[iz*nx+ix])ix++;const key=a+':'+ix;let r=prev.get(key);if(r)r.maxZ=Math.min(bounds.max.z,z0+(iz+1)*step);else{r={minX:x0+a*step,maxX:Math.min(bounds.max.x,x0+ix*step),minZ:z0+iz*step,maxZ:Math.min(bounds.max.z,z0+(iz+1)*step)};out.push(r)}cur.set(key,r)}prev.clear();for(const [k,v] of cur)prev.set(k,v)}
- coreBlockedCache=out;return out.map(r=>({...r}));
-}
-
+function homeEntranceSpawn(player,town){if(!player)return [-1.42,.14,1.35];const q=position(player),door=siteDoor(player,town);if(!door)return [q.x,.14,q.z+3];const dx=door.x-q.x,dz=door.z-q.z,d=Math.hypot(dx,dz);return d>1.42?[door.x-dx/d*1.42,.14,door.z-dz/d*1.42]:[door.x,.14,door.z]}
 export function buildTownScene(state){
- const town=state?.town,plots=town?.plots||[],radius=Number.isInteger(town?.radius)?gridRadius(town):2,group=new T.Group();group.name='Карамельный город';const source=makePrivateCity();
- const core=source?.bounds?.clone()||CORE_FALLBACK_BOUNDS.clone(),center=core.getCenter(new T.Vector3()),spawn=[-3.30,.14,-3.15],focus=[center.x,1.1,center.z],distance=21,height=17.2;
- if(!source)return {ready:false,group,landmarks:[],coreLandmarks:[],coreBounds:core,bounds:core,walkBounds:core.clone(),walkY:.14,walkable:[],blocked:[],focus,distance,height,spawn};
- const terrain=batch(),bounds=citySurround(terrain,core,radius),walkable=[],blocked=coreBlocked(source.mesh,core),landmarks=[];
- // Keep exact original marker positions and link the reserved saved plot IDs.
- const coreLandmarks=source.landmarks.map(l=>({...l,position:l.position.slice(),plotId:plots.find(p=>CORE_ACTION[p.kind]===l.action)?.id}));landmarks.push(...coreLandmarks);
- source.mesh.name='original-owner-city-core';source.mesh.userData.coreCity=true;group.add(source.mesh);walkable.push(source.mesh);
- for(const p of plots){if(CORE_ACTION[p.kind]||p.kind==='vacant')continue;const {x,z}=townPlotPosition(p),seed=hash(p.x,p.z),lite=Math.max(Math.abs(p.x),Math.abs(p.z))>2,b=batch(),t=offsetBatch(terrain,x,z),action=`city:lot:${p.id}`;urbanParcel(terrain,x,z,lite);
-  let y=1.25,label=p.resident?.name||'Здание';{const h=p.kind==='residence'?apartment(b,t,p,seed,lite):serviceSite(b,p,seed,lite);if(h){y=h.labelY;const r=h.blocked;blocked.push({minX:x+r.minX,maxX:x+r.maxX,minZ:z+r.minZ,maxZ:z+r.maxZ})}}
-  const m=attach(group,b,{x,z,action});if(m)m.name=`town-lot-${p.id}`;landmarks.push({label,position:[x,y,z],action,plotId:p.id});
+ const town=state?.town||{plots:[],frontages:[],roads:[],zones:[],radius:2},plots=town.plots||[],radius=Number.isInteger(town.radius)?gridRadius(town):2,group=new T.Group();group.name='Карамельный город';
+ const core=CORE_BOUNDS.clone(),player=plots.find(p=>p.kind===(state?.house===1?'home2':'player')&&!p.removed),spawn=homeEntranceSpawn(player,town),focus=[0,1.0,0],distance=21,height=17.2,terrain=batch(),bounds=citySurround(terrain,radius),walkable=[],blocked=[],landmarks=[],coreLandmarks=[];
+ for(const p of plots){
+  if(p.removed||p.kind==='vacant'||p.kind==='avenue')continue;
+  const q=position(p),{x,z}=q,action=`city:lot:${p.id}`,b=batch(),seed=hash(Math.round(x),Math.round(z)),lite=Math.max(Math.abs(x),Math.abs(z))>30;
+  if(CORE_ACTION[p.kind]){
+   const a=coreAngle(p),h=p.kind==='park'?corePark(b,p):coreTower(b,p);entrancePath(b,p,q,a,town);const m=attach(group,b,{x,z,action});
+   m.rotation.y=a;m.name=`town-lot-${p.id}`;m.userData.plotId=p.id;m.userData.coreSite=true;m.userData.siteKind=p.kind;if(Math.abs(x)<11.5&&Math.abs(z)<12.8)core.max.y=Math.max(core.max.y,h.labelY);bounds.max.y=Math.max(bounds.max.y,h.labelY);
+   for(const r of h.blocked||[])blocked.push(worldBlocked(r,x,z,a));
+   const lm={label:CORE_LABEL[p.kind],position:[x,h.labelY,z],action:CORE_ACTION[p.kind],plotId:p.id};coreLandmarks.push(lm);landmarks.push(lm);
+   continue;
+  }
+  if(Number.isFinite(p.wx)&&Number.isFinite(p.wz)&&p.door){
+   const m=frontageMesh(group,{...p,x,z});m.name=`town-lot-${p.id}`;m.userData.plotId=p.id;blocked.push(footprintRect(x,z,5.6,5.6));landmarks.push({label:p.resident?.name||p.name||'Здание',position:[x,4.7,z],action,plotId:p.id});continue;
+  }
+  const t=offsetBatch(terrain,x,z);urbanParcel(terrain,x,z,lite);
+  let y=1.25,label=p.resident?.name||p.name||'Здание';{const h=p.kind==='residence'?apartment(b,t,p,seed,lite):serviceSite(b,p,seed,lite);if(h){y=h.labelY;const r=h.blocked;blocked.push({minX:x+r.minX,maxX:x+r.maxX,minZ:z+r.minZ,maxZ:z+r.maxZ})}}
+  const m=attach(group,b,{x,z,action});if(m){m.name=`town-lot-${p.id}`;m.userData.plotId=p.id}landmarks.push({label,position:[x,y,z],action,plotId:p.id});
  }
- district(group,town,bounds,terrain,blocked);
- const terrainMesh=attach(group,terrain);terrainMesh.name='new-district-roads';walkable.push(terrainMesh);
+ const roadLayers=district(group,town,bounds,terrain,blocked);walkable.push(...roadLayers.meshes);
+ const terrainMesh=attach(group,terrain);terrainMesh.name='town-ground';walkable.push(terrainMesh);
  const overviewSpan=Math.max(bounds.max.x-bounds.min.x,bounds.max.z-bounds.min.z);
- return {ready:true,group,landmarks,coreLandmarks,coreBounds:core,bounds,walkBounds:bounds.clone(),walkY:.14,walkable,blocked,focus,distance,height,overviewDistance:overviewSpan*.73,overviewHeight:overviewSpan*.60,spawn};
+ return {ready:true,group,landmarks,coreLandmarks,coreBounds:core,bounds,walkBounds:bounds.clone(),walkY:.14,walkable,blocked,focus,distance,height,overviewDistance:overviewSpan*.73,overviewHeight:overviewSpan*.60,spawn,roadSegments:roadLayers.roadSegments};
 }
 
 // Full-size park is a separate playable scene, with unobstructed central lawn
@@ -395,6 +433,20 @@ function frontageMesh(group,p,preview=false){
  m.rotation.y=p.angle;m.scale.set(.77,.85,.77);
  return m;
 }
+// Merge straight, contiguous collinear pieces purely for rendering. The
+// source `roadSegments` remains the exact authoritative active segment set;
+// no run may span a removed gap. This avoids a cylinder+box per six-metre
+// segment and keeps the large-town GPU/CPU triangle budget manageable.
+function baseRuns(segments){const groups=new Map(),out=[];for(const s of segments){const dx=s.b.x-s.a.x,dz=s.b.z-s.a.z,w=Number.isFinite(s.width)?s.width:2.25;let axis,key,fixed,a,b;if(Math.abs(dx)<.00001){axis='z';fixed=s.a.x;a=Math.min(s.a.z,s.b.z);b=Math.max(s.a.z,s.b.z)}else if(Math.abs(dz)<.00001){axis='x';fixed=s.a.z;a=Math.min(s.a.x,s.b.x);b=Math.max(s.a.x,s.b.x)}else{out.push({...s,width:w});continue}key=axis+':'+Math.round(fixed*100000)+':'+w;let row=groups.get(key);if(!row)groups.set(key,row={axis,fixed,w,parts:[]});row.parts.push([a,b])}for(const {axis,fixed,w,parts} of groups.values()){parts.sort((a,b)=>a[0]-b[0]);let [lo,hi]=parts[0];const emit=()=>out.push({a:axis==='x'?{x:lo,z:fixed}:{x:fixed,z:lo},b:axis==='x'?{x:hi,z:fixed}:{x:fixed,z:hi},width:w});for(const [a,b] of parts.slice(1)){if(a<=hi+.00001)hi=Math.max(hi,b);else{emit();lo=a;hi=b}}emit()}return out;}
+function activeBaseRoad(b,s){
+ const a=s.a,c=s.b,dx=c.x-a.x,dz=c.z-a.z,len=Math.hypot(dx,dz);if(len<.001)return;
+ const width=Number.isFinite(s.width)?s.width:2.25,angle=Math.atan2(dx,dz),x=(a.x+c.x)/2,z=(a.z+c.z)/2;
+ // Flat ends deliberately stop *exactly* where an active run ends. Rounded
+ // fixed caps would extend over short deleted pieces of the old street.
+ b.box('#d6c9ac',x,.001,z,width+.78,.016,len,0,angle,0);
+ b.box('#43546d',x,.017,z,width,.029,len,0,angle,0);
+ for(let d=1;d<len-.40;d+=2.35)b.box('#ffedac',a.x+dx*d/len,.037,a.z+dz*d/len,.065,.010,.72,0,angle,0);
+}
 function district(group,town,bounds,terrain,blocked){
  const {x,z}=extent(town),u=bounds.max.x,v=bounds.max.z;
  for(const side of [-1,1]){
@@ -402,8 +454,8 @@ function district(group,town,bounds,terrain,blocked){
   terrain.box('#94cd88',0,-.12,side*(v+z)/2,2*u,.22,z-v);
  }
  bounds.max.x=x;bounds.min.x=-x;bounds.max.z=z;bounds.min.z=-z;
- const b=batch();
- for(const r of town.roads||[])street(b,r.path);
+ const baseSegments=baseStreets(town).map(r=>({...r,a:{...r.a},b:{...r.b},layer:'base'}));const base=batch();for(const run of baseRuns(baseSegments))activeBaseRoad(base,run);const baseMesh=attach(group,base);if(baseMesh){baseMesh.name='town-base-roads';baseMesh.userData.roadLayer='base';baseMesh.userData.roadSegments=baseSegments}
+ const b=batch(),customSegments=[];for(const r of town.roads||[]){street(b,r.path);for(let i=1;i<r.path.length;i++)customSegments.push({a:{...r.path[i-1]},b:{...r.path[i]},roadId:r.id,layer:'custom'});}
  if(town.roads?.length){
   const intersections=network(town).junctions;
   for(const p of intersections){
@@ -415,12 +467,15 @@ function district(group,town,bounds,terrain,blocked){
    b.cyl('#43546d',p.x,.21,p.z,1.45,.035,1.45);
    b.cyl('#ffdc73',p.x,.237,p.z,.23,.025,.23);
   }
-  attach(group,b);
  }
- for(const p of town.zones||[])constructionSite(group,p);
- for(const p of town.frontages||[]){
-  frontageMesh(group,p);blocked.push(footprintRect(p.x,p.z,5.6,5.6));
+ const customMesh=attach(group,b);if(customMesh){customMesh.name='town-custom-roads';customMesh.userData.roadLayer='custom';customMesh.userData.roadSegments=customSegments}
+ for(const p of town.zones||[])if(!p.removed)constructionSite(group,p);
+ for(const p of town.frontages||[])if(!p.removed){
+  // Reserved addresses stay canonical plots, even when moved, so no duplicate
+  // core buildings can appear here.
+  const q=position(p),m=frontageMesh(group,{...p,x:q.x,z:q.z});m.name=`town-lot-${p.id}`;m.userData.plotId=p.id;blocked.push(footprintRect(q.x,q.z,5.6,5.6));
  }
+ return {meshes:[baseMesh,customMesh].filter(Boolean),roadSegments:baseSegments.concat(customSegments)};
 }
 export function designLayer(tool){
  const group=new T.Group(),b=batch(),plan=tool.plan;

@@ -28,6 +28,13 @@ const slot=findParkingPose(straight);assert.ok(slot);assert.ok(slot.x-.4>1.125,'
 const goalCross=[{a:{x:-6,z:10},b:{x:6,z:10},halfWidth:1.125}];const bay=findParkingPose(straight,{segments:goalCross});assert.ok(bay&&bay.setback>2,'do not park across an intersecting road');
 const second=findParkingPose(straight,{occupied:[slot],slot:0});assert.ok(second&&Math.abs(second.z-slot.z)>1.56,'different cars do not occupy the same bay');
 const wider=findParkingPose(straight,{roadHalfWidth:1.5});assert.ok(wider.x-.4>1.5);
+// Compact city gate: graph cuts the physical straight road into 1m edges,
+// and the perpendicular junction is only 3m from the clinic entrance.
+const gate=make([-12,4],[-6,4],[0,4],[0,1]),gateRoads=[{a:{x:0,z:-6},b:{x:0,z:6},halfWidth:1.125},{a:{x:-12,z:4},b:{x:12,z:4},halfWidth:1.125},{a:{x:-12,z:-4},b:{x:12,z:-4},halfWidth:1.125}];
+const clinicBay=findParkingPose(gate,{segments:gateRoads});assert.ok(clinicBay&&clinicBay.setback<1,'near-gate footprint safely clears a tight junction');assert.ok(clinicBay.x+.4< -1.125);assert.ok(clinicBay.z+.78<4-1.125);samePose(trafficVisualPose(gate,gate.length,{destinationParking:clinicBay,terminalTurn:true}),clinicBay);
+const clinicBay2=findParkingPose(gate,{segments:gateRoads,occupied:[clinicBay]});assert.ok(clinicBay2&&Math.abs(clinicBay.z-clinicBay2.z)>1.56,'second clinic car receives distinct verified curb bay');assert.equal(findParkingPose(gate,{segments:gateRoads,occupied:[clinicBay,clinicBay2]}),null,'full curb lane has no fictitious third bay');
+const noContinuation=findParkingPose(gate,{segments:gateRoads.filter(r=>r.a.x!==0||r.b.x!==0),occupied:[clinicBay]});assert.equal(noContinuation,null,'never park beyond gate without verified road continuation');
+const split=make([0,-4],[0,-1],[0,0],[0,1]);assert.equal(split.forward.segments.at(-1).len,1);const splitBay=findParkingPose(split,{segments:gateRoads});assert.ok(splitBay,'collinear gate node splits do not invalidate a real curb bay');samePose(trafficVisualPose(split,split.length,{destinationParking:splitBay}),splitBay);
 // A slot is shared across directed-leg changes. The parked car neither
 // jumps to the lane nor instantly spins 180 degrees when leaving it.
 const outbound=trafficVisualPose(straight,10,{destinationParking:slot,terminalTurn:true});samePose(outbound,slot);samePose(trafficParkedPose(straight,{parking:slot}),slot);

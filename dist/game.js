@@ -1,14 +1,13 @@
-import {section,employment} from './planning.js?v=061';
-import {sites,position,snap,gridRadius} from './streets.js?v=061';
-import {World} from './world.js?v=061';
-import {icon,hydrateIcons,actionIcon} from './icons.js?v=061';
-import {modelsReady} from './pet-models.js?v=061';
-import {ensureTown,townStats,grow,projects,construct,design,upgradeLot,requestFor,serve,mission,recordGoal,claimGoal,dispatchOptions,startTrip,finishTrip,budget} from './town.js?v=061';
-import {createStroke,resetStrokePointer,sampleStroke,bathCoverage,nextBathMode,holdProgress,scoreThrow} from './care.js?v=061';
-import {loadBuiltInCity,hasPrivateCity} from './private-city.js?v=061';
-import {bindTouchControls} from './touch-controls.js?v=061';
-import {simulate,refillDevice,remainingDeviceHours,recordParkVisit} from './simulation.js?v=061';
-import {openSaveStore,SAVE_KEY} from './save-store.js?v=061';
+import {section,employment} from './planning.js?v=070';
+import {sites,position,snap,gridRadius} from './streets.js?v=070';
+import {World} from './world.js?v=070';
+import {icon,hydrateIcons,actionIcon} from './icons.js?v=070';
+import {modelsReady} from './pet-models.js?v=070';
+import {ensureTown,townStats,grow,projects,construct,design,upgradeLot,destroyLot,restoreLot,removedLots,requestFor,serve,mission,recordGoal,claimGoal,dispatchOptions,startTrip,finishTrip,budget} from './town.js?v=070';
+import {createStroke,resetStrokePointer,sampleStroke,bathCoverage,nextBathMode,holdProgress,scoreThrow} from './care.js?v=070';
+import {bindTouchControls} from './touch-controls.js?v=070';
+import {simulate,refillDevice,remainingDeviceHours,recordParkVisit} from './simulation.js?v=070';
+import {openSaveStore,SAVE_KEY} from './save-store.js?v=070';
 hydrateIcons();
 const $=s=>document.querySelector(s),day=86400000,clamp=x=>Math.max(0,Math.min(100,x)),uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 const breeds={cat:['Домашняя','Британская','Мейн-кун','Шотландская','Сиамская','Сибирская'],dog:['Корги','Лабрадор','Шпиц','Бигль','Пудель','Такса','Джек-рассел']},coats=['Карамельный','Белый','Чёрный','Рыжий','Серый','Шоколадный','Пятнистый'],traits=['Ласковый','Игривый','Спокойный','Любопытный','Независимый'],outfits=['Без одежды','Мятный шарф','Розовый бант','Золотой ошейник'];
@@ -56,16 +55,12 @@ $('#context').innerHTML='<div class="actions">'+actions+'</div>';
 $('#game').dataset.view=view;
 }
 function update(){updateWallet();renderPanel();renderContext();save()}
-function sceneTitle(){const titles={home:['ДОМ № '+(s.house+1),house().name,emptyHome()?'Этот дом ждёт нового жильца':'Нажми на питомца, чтобы приблизиться'],close:['БЛИЖЕ К ДРУГУ',pet().name,'Проведи пальцем по питомцу'],city:['ТВОЙ ГОРОД','Карамельный город','Выбери «Строить» для новой улицы'],park:['ПРОГУЛКА','Солнечный парк','Поиграй с питомцем на свежем воздухе'],shop:['ПОКУПКИ','Лавка заботы','Еда, одежда и уютные вещи'],vet:['ЗДОРОВЬЕ','Добрая ветклиника','Помогаем питомцам выздоравливать'],hotel:['ОТДЫХ','Зоогостиница','Пусть питомец будет под присмотром']};let a=titles[view]||titles.home;$('#sceneTag').textContent=a[0];$('#sceneTitle').textContent=a[1];$('#sceneHint').textContent=a[2];$('#brandContext').textContent=view==='city'?'Город питомцев':view==='close'?'Время вместе':a[1];$('#game').dataset.view=view;let h=new Date().getHours();$('#weather').innerHTML=icon(h>=6&&h<19?'sun':'sleep')+'<span>'+(h<6?'Ночь':h<12?'Утро':h<19?'День':'Вечер')+'</span>'}
-let cityLoadState='idle';
-const cityLoading=document.createElement('section');cityLoading.id='cityLoading';cityLoading.hidden=true;cityLoading.setAttribute('aria-live','polite');$('#stage').append(cityLoading);
-function showCityLoading(){cityLoading.hidden=false;$('#stage').classList.add('city-waiting');cityLoading.innerHTML=cityLoadState==='error'?'<strong>Город пока недоступен</strong><p>Квартал не загрузился. Твои дома и жители сохранены.</p><button class="primary" data-action="retryCity">Повторить</button>':'<i aria-hidden="true"></i><strong>Загружаем квартал</strong><p>Открываем твой городской район…</p>'}
-function hideCityLoading(){cityLoading.hidden=true;$('#stage').classList.remove('city-waiting')}
-function prepareCity(){if(hasPrivateCity()){cityLoadState='ready';return}if(cityLoadState==='loading')return;cityLoadState='loading';if(view==='city')showCityLoading();loadBuiltInCity().then(ok=>{cityLoadState=ok?'ready':'error';if(view==='city')rebuild()})}
-function buildScene(){if(view==='city'&&!hasPrivateCity()){showCityLoading();return}hideCityLoading();world?.build(view,s)}
+function sceneTitle(){const titles={home:['ДОМ № '+(s.house+1),house().name,emptyHome()?'Этот дом ждёт нового жильца':'Нажми на питомца, чтобы приблизиться'],close:['БЛИЖЕ К ДРУГУ',pet().name,'Проведи пальцем по питомцу'],city:['ТВОЙ ГОРОД','Карамельный город','Строй и редактируй здания и улицы'],park:['ПРОГУЛКА','Солнечный парк','Поиграй с питомцем на свежем воздухе'],shop:['ПОКУПКИ','Лавка заботы','Еда, одежда и уютные вещи'],vet:['ЗДОРОВЬЕ','Добрая ветклиника','Помогаем питомцам выздоравливать'],hotel:['ОТДЫХ','Зоогостиница','Пусть питомец будет под присмотром']};let a=titles[view]||titles.home;$('#sceneTag').textContent=a[0];$('#sceneTitle').textContent=a[1];$('#sceneHint').textContent=a[2];$('#brandContext').textContent=view==='city'?'Город питомцев':view==='close'?'Время вместе':a[1];$('#game').dataset.view=view;let h=new Date().getHours();$('#weather').innerHTML=icon(h>=6&&h<19?'sun':'sleep')+'<span>'+(h<6?'Ночь':h<12?'Утро':h<19?'День':'Вечер')+'</span>'}
+// The center is an ordinary editable town scene; no packed model is loaded.
+function buildScene(){world?.build(view,s)}
 function rebuild(){sceneTitle();buildScene();document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.go===(view==='home'||view==='close'?'home':'city')));update()}
-function go(v){if(blueprint){world.hidePlan();setTool(null)}advanceClock();let previousView=view;if(v==='city'){ensureTown(s);prepareCity()}stopGesture();closeModal();if(v==='home2'){if(!s.houses[1].unlocked){openHouses();return}s.house=1;let p=s.pets.find(p=>p.house===1);if(p)s.active=p.id;view='home'}else if(v==='home'){s.house=0;let q=s.pets.find(p=>p.house===0);if(q)s.active=q.id;view='home'}else{view=v;if(v==='park'&&recordParkVisit(pet(),previousView,lastTick)){inc('walk');s.lifetime.walk++;earn(8);toast('+8 монет за прогулку!')}}rebuild()}
-function marker(c){if(blueprint)return;if(c.startsWith('city:lot:'))openLot(c.slice('city:lot:'.length));else if(c.startsWith('lot:'))openLot(c.slice(4));else if(c.startsWith('city:'))go(c.slice(5));else if(c.startsWith('object:')){startGesture(c.slice(7));if(c==='object:ball')beginFetch({})}else if(c.startsWith('pet:')){let id=c.slice(4);if(['city','park'].includes(view)&&id===s.active){world?.play('touch');toast(pet().species==='cat'?'Мур-р!':'Гав!');return}if(view==='close'&&s.active===id){startGesture('pet');return}s.active=id;s.house=pet().house;view='close';category='care';rebuild()}else if(c.startsWith('house:'))actions(c);else go(c)}
+function go(v){if(blueprint){world.hidePlan();setTool(null)}advanceClock();let previousView=view;if(v==='city')ensureTown(s);stopGesture();closeModal();if(v==='home2'){if(!s.houses[1].unlocked){openHouses();return}s.house=1;let p=s.pets.find(p=>p.house===1);if(p)s.active=p.id;view='home'}else if(v==='home'){s.house=0;let q=s.pets.find(p=>p.house===0);if(q)s.active=q.id;view='home'}else{view=v;if(v==='park'&&recordParkVisit(pet(),previousView,lastTick)){inc('walk');s.lifetime.walk++;earn(8);toast('+8 монет за прогулку!')}}rebuild()}
+function marker(c){if(blueprint){if(blueprint.kind==='inspect')inspectHit(c);return}if(c.startsWith('city:lot:'))openLot(c.slice('city:lot:'.length));else if(c.startsWith('lot:'))openLot(c.slice(4));else if(c.startsWith('city:'))go(c.slice(5));else if(c.startsWith('object:')){startGesture(c.slice(7));if(c==='object:ball')beginFetch({})}else if(c.startsWith('pet:')){let id=c.slice(4);if(['city','park'].includes(view)&&id===s.active){world?.play('touch');toast(pet().species==='cat'?'Мур-р!':'Гав!');return}if(view==='close'&&s.active===id){startGesture('pet');return}s.active=id;s.house=pet().house;view='close';category='care';rebuild()}else if(c.startsWith('house:'))actions(c);else go(c)}
 try{world=new World($('#world'),$('#markers'),marker)}catch(e){console.error('3D:',e);$('#world').innerHTML='<div style="padding:80px 20px;text-align:center;font-size:70px">🐈</div><p style="text-align:center">Для 3D включи WebGL. Действия ухода доступны и без него.</p>'}
 const careModes={
  feed:{title:'Насыпаем корм',text:'Удерживай корм над самой миской — питомец подойдёт и поест',key:'food',gain:30,icon:'feed',xp:6,kind:'pour'},
@@ -160,7 +155,7 @@ function careMove(e){if(!gesture?.down)return;let g=gesture,kind=careModes[g.mod
 }
 world?.play(g.mode,info);const delta=Math.max(0,result.value-g.value);if(delta>0)advance(delta,e)}
 function careUp(e,cancel=false){clearInterval(holdTimer);holdTimer=null;if(!gesture||gesture.busy)return;let g=gesture;g.down=false;g.last=null;resetStrokePointer(g.stroke);$('#toolCursor').hidden=true;indicateContact(null);if(!cancel&&g.mode==='ball'){const info=scoreThrow(g.throwOrigin,{x:e.clientX,y:e.clientY},performance.now());if(info||g.throwOrigin)beginFetch(info||{});else toast('Коснись мяча')}g.throwOrigin=null}
-bindTouchControls({canvas,getWorld:()=>world,gestureActive:()=>Boolean(gesture),careDown,careMove,careUp,onTap(e){if(view==='city'&&!hasPrivateCity())return;if(blueprint)return selectPoint(e);let id=world?.getHit(e);if(id)marker(id);else if(!blueprint)world?.walkTo(e)}});
+bindTouchControls({canvas,getWorld:()=>world,gestureActive:()=>Boolean(gesture),careDown,careMove,careUp,onTap(e){if(blueprint)return selectPoint(e);let id=world?.getHit(e);if(id)marker(id);else if(!blueprint)world?.walkTo(e)}});
 $('#cancelGesture').onclick=stopGesture;$('#cameraLeft').onclick=()=>world?.rotate(-1);$('#cameraRight').onclick=()=>world?.rotate(1);$('#zoom').onclick=()=>{stopGesture();if(view==='home'){if(emptyHome()){toast('В этом доме пока нет питомца');return}view='close';rebuild()}else if(view==='close'){view='home';rebuild()}else world?.toggleZoom()};
 function modal(title,html,name){
  if(blueprint&&!['build'].includes(name)){world.hidePlan();setTool(null)}
@@ -169,7 +164,7 @@ function closeModal(){cancelDrag();$('#modalContent').replaceChildren();$('#moda
 $('#close').onclick=closeModal;$('#modal').addEventListener('click',e=>{if(e.target===$('#modal'))closeModal()});
 function card(symbol,title,desc,btn,cmd,disabled=false){return '<div class="card"><span class="icon">'+visualIcon(symbol)+'</span><div class="grow"><h3>'+title+'</h3><p>'+desc+'</p></div>'+(btn?'<button class="primary" data-action="'+esc(cmd)+'" '+(disabled?'disabled':'')+'>'+btn+'</button>':'')+'</div>'}
 
-function townLabel(p){return projects[p.kind]?.[0]||({player:'Мой дом',home2:'Второй дом',park:'Парк',shop:'Магазин',vet:'Клиника',hotel:'Зоогостиница'})[p.kind]||'Свободный участок'}
+function townLabel(p){if(!p)return 'Здание';return projects[p.kind]?.[0]||({player:'Мой дом',home2:'Второй дом',park:'Парк',shop:'Магазин',vet:'Клиника',hotel:'Зоогостиница'})[p.kind]||'Свободный участок'}
 const destinations={player:'home',home2:'home2',park:'park',shop:'shop',vet:'vet',hotel:'hotel'};
 const shortcuts=(items)=>'<div class="shortcuts">'+items.map(([label,key])=>button(label,'',key)).join('')+'</div>';
 function openCare(){
@@ -203,8 +198,9 @@ function openTransport(){
  modal('Транспорт','<div class="mayor-stats">'+[[rows.filter(q=>q.at).length,'Машины'],[active,'В пути'],[parked,'Стоянка']].map(([n,label])=>'<div><strong>'+n+'</strong><span>'+label+'</span></div>').join('')+'</div><p class="sub">Цели и состояние поездок видимых семей на момент открытия. Нажми «Маршрут», чтобы увидеть путь на карте.</p>'+ (list||'<p class="sub">Нет доступных поездок.</p>')+'<button class="secondary full" data-action="transport">Обновить</button><button class="secondary full" data-action="mayor">В мэрию</button>','transport');
 }
 function openPlan(){
- const list=sites(s.town).filter(p=>p.kind!=='vacant');
- modal('Адреса города',list.reverse().map(p=>card(projects[p.kind]?.[1]||'house',townLabel(p),p.resident?esc(p.resident.name)+' и '+esc(p.resident.pet.name):'Уровень '+p.level,'Открыть','lot:'+p.id)).join(''),'mayor');
+ const list=sites(s.town).filter(p=>p.kind!=='vacant'),archive=removedLots(s.town);
+ const removed=archive.length?'<h3>Архив снесённых зданий</h3><p class="sub">Уровни и семьи сохранены. Восстанови здание на прежнем месте, если участок свободен и дорога доступна.</p>'+archive.map(p=>card(projects[p.kind]?.[1]||'house',townLabel(p),esc(p.resident?.name||'Уровень '+p.level),'Восстановить','restoreLot:'+p.id,!!s.town.delivery)+'<button class="secondary full" data-action="restoreMove:'+esc(p.id)+'" '+(s.town.delivery?'disabled':'')+'>Восстановить по новому адресу</button>').join(''):'';
+ modal('Адреса города',list.reverse().map(p=>card(projects[p.kind]?.[1]||'house',townLabel(p),p.resident?esc(p.resident.name)+' и '+esc(p.resident.pet.name):'Уровень '+p.level,'Управление','manageLot:'+p.id)).join('')+removed,'mayor');
 }
 function familyCard(p,detail=false){
  const r=p.resident,j=requestFor(s.town,p,Date.now());
@@ -217,9 +213,25 @@ function openPopulation(kind=''){
  plots.sort((a,b)=>(a.nextVisit||0)-(b.nextVisit||0));
  modal(kind?projects[kind][0]:'Семьи и заявки','<button class="secondary full" data-action="clients:'+kind+'">Обновить заявки</button>'+(plots.map(p=>familyCard(p,true)).join('')||'<p class="sub">Сейчас нет заявок на эту услугу.</p>')+'<button class="secondary full" data-action="mayor">В мэрию</button>','mayor');
 }
-function openLot(id){
+function openCoreLot(p){
+ const own=p.kind==='player'||p.kind==='home2',destination=destinations[p.kind];
+ const html='<p class="sub">Исходный адрес · '+(!own?'уровень '+p.level+' · ':'')+(own?'Дом и питомцы сохраняются при переносе.':'Улучшения и услуги сохраняются при переносе.')+'</p>'+
+ card(own?'house':'map',own?'Дом и жильцы':'Открыть локацию',own?'Интерьер и прогресс питомцев не зависят от места на карте.':'Городская служба','Открыть',destination)+
+ card('map','Перенести','Выбери новое место рядом с улицей. Назначение здания не изменится.','Выбрать','move:'+p.id,!!s.town.delivery)+
+ (own?card('house','Улучшить дом','Внутренние улучшения и мебель','Открыть','manageHouse:'+destination):card('train','Улучшить','Повышает уровень городской службы',60*p.level+' монет','improve:'+p.id,s.coins<60*p.level))+
+ card('map','Найти здание','Показать текущий адрес на карте','Перейти','locate:'+p.id)+
+ '<div class="notice">Этот адрес необходим игре. Его можно перенести, но нельзя снести.</div>';
+ modal(townLabel(p),html+'<button class="secondary full" data-action="plan">Все адреса</button>','mayor');
+}
+function inspectHit(action){
+ if(typeof action!=='string'){toast('Коснись здания');return}
+ const p=sites(s.town).find(q=>action==='city:lot:'+q.id||action==='lot:'+q.id||action==='city:'+destinations[q.kind]||action===destinations[q.kind]);
+ if(!p||p.kind==='vacant'){toast('Коснись здания');return}
+ world.hidePlan();setTool(null);openLot(p.id,true);
+}
+function openLot(id,manage=false){
  const p=sites(s.town).find(q=>q.id===id);if(!p)return;
- if(destinations[p.kind])return go(destinations[p.kind]);
+ if(destinations[p.kind]){if(!manage)return go(destinations[p.kind]);return openCoreLot(p)}
  let html='<p class="sub">'+(p.door?'Новый район':'Старый район')+(p.level?' · уровень '+p.level:'')+' · '+s.coins+' монет</p>';
  if(p.kind==='vacant')return;
  {
@@ -240,13 +252,27 @@ function openLot(id){
   const visit={garden:'park',inn:'hotel',market:'shop',clinic:'vet',nursery:'adopt'}[p.kind];
   if(visit)html+=card(symbol,'Для своего питомца','','Открыть',visit);
   html+=card('train','Улучшить',p.kind==='avenue'?desc:'Повышает оплату услуг',60*p.level+' монет','improve:'+id,s.coins<60*p.level);
-  if(view==='city')html+=card('map','Найти здание','Показать на карте','Перейти','locate:'+id);
+  html+=card('map','Найти здание','Показать на карте','Перейти','locate:'+id);
   if(p.kind!=='avenue')html+=card('map','Перенести','Сохраняет уровень и жильцов','Выбрать','move:'+id);
+  if(p.kind!=='avenue')html+=card('x','Снести','Здание и данные жильцов отправятся в архив. Можно попытаться восстановить его позже.','Продолжить','askDemolish:'+id,!!s.town.delivery);
  }
  modal(townLabel(p),html+'<button class="secondary full" data-action="plan">Все адреса</button>','mayor');
 }
+function askDemolish(id){
+ const p=sites(s.town).find(q=>q.id===id);
+ if(!p||destinations[p.kind]||['vacant','avenue'].includes(p.kind)){toast('Этот адрес нельзя снести');return}
+ if(s.town.delivery){toast('Дождись завершения выезда');return}
+ const family=p.resident?'<p>Семья '+esc(p.resident.name)+' и питомец '+esc(p.resident.pet.name)+' временно исчезнут из активного населения, но их данные останутся в архиве.</p>':'<p>Городские услуги и рабочие места этого здания станут недоступны.</p>';
+ modal('Снести «'+townLabel(p)+'»?','<div class="notice">'+family+'<p>Уровень здания сохраняется. Монеты не возвращаются. Восстановление возможно, только если старое место свободно и доступно по дороге.</p></div><button class="danger full" data-action="demolishLot:'+esc(id)+'">Подтвердить снос</button><button class="secondary full" data-action="manageLot:'+esc(id)+'">Отмена</button>','mayor');
+}
+function changeArchive(id,restore){
+ budget(s.town,Date.now());
+ const result=restore?restoreLot(s,id):destroyLot(s,id);
+ if(!result.ok){toast(result.reason==='essential-lot'?'Этот адрес необходим игре':result.reason==='active-delivery'?'Дождись завершения выезда':restore?'Старое место занято или не связано с улицей. Архив сохранён.':'Не удалось снести здание');return}
+ undoRoad=null;save();if(view==='city')rebuild();else updateWallet();toast(restore?'Здание восстановлено':'Здание снесено, данные сохранены в архиве');openPlan();
+}
 let blueprint=null,undoRoad=null;
-const districtTools={housing:['Жилая зона','house','Дома и семьи'],shops:['Торговая зона','shop','Рабочие места'],edit:['Правка улиц','map','Изменить или снести']};
+const districtTools={housing:['Жилая зона','house','Дома и семьи'],shops:['Торговая зона','shop','Рабочие места'],edit:['Правка улиц','map','Изменить или снести'],inspect:['Редактировать здания','house','Выбрать на карте']};
 function chooseTool(){
  if(!world?.townScene?.ready){toast('Подожди загрузки города');return}
  const tile=(key,[name,symbol,note])=>'<button class="action" data-action="tool:'+key+'"><span class="ico">'+icon(symbol)+'</span>'+name+'<small>'+note+'</small></button>';
@@ -263,13 +289,14 @@ function framePoint(p,width){
  world.setPinch(width/(2*Math.tan(world.camera.fov*Math.PI/360)*Math.min(1,world.camera.aspect)*orb.distance));
  world.updateCamera(0);
 }
-function setTool(kind,move){
+function setTool(kind,move,restoreId){
  const entering=!blueprint;
- closeModal();blueprint=kind?{kind,move,points:[],curved:true}:null;
+ closeModal();blueprint=kind?{kind,move,restoreId,points:[],curved:true}:null;
  $('#stage').classList.toggle('building',!!kind);
- if(kind&&entering&&world.townScene){
+ if(kind==='inspect')world.hidePlan();
+ if(kind&&kind!=='inspect'&&entering&&world.townScene){
   const last=s.town.roads?.at(-1)?.path.at(-1);
-  if(move)framePoint(position(sites(s.town).find(p=>p.id===move)),48);
+  if(move||restoreId)framePoint(position((restoreId?removedLots(s.town):sites(s.town)).find(p=>p.id===(restoreId||move))),48);
   else if(Math.hypot(world.focus.x,world.focus.z)>30)world.followPet=false;
   else if(last)framePoint(last,52);
   else if(districtTools[kind]||kind==='avenue')framePoint({x:gridRadius(s.town)*12+19,z:0},52);
@@ -277,14 +304,15 @@ function setTool(kind,move){
  renderContext();
 }
 function renderBuild(){
- const b=blueprint,edit=b.kind==='edit',road=b.kind==='avenue'||b.redraw,n=b.points.length;
- const plan=b.plan=design(s.town,b);
- let hint=plan.error||'Фасад обращён к улице',confirm=b.move?'Перенести':'Строить · '+plan.cost;
+ const b=blueprint;if(b.kind==='inspect'){$('#context').innerHTML='<div class="draft"><div><strong>Редактировать здания</strong><span>Коснись фасада здания, чтобы открыть управление.</span></div><div class="buildbar"><button class="secondary" data-action="leaveBuild">Выйти</button><button class="secondary" data-action="chooseTool">Сменить</button><button class="secondary" data-action="plan">Адреса</button></div></div>';return}
+ const edit=b.kind==='edit',road=b.kind==='avenue'||b.redraw,n=b.points.length;
+ const plan=b.plan=b.restoreId?{...design(s.town,{kind:b.kind,point:b.point}),cost:0}:design(s.town,b);
+ let hint=plan.error||'Фасад обращён к улице',confirm=b.move?'Перенести':b.restoreId?'Восстановить':'Строить · '+plan.cost;
  if(edit){
-  if(!b.part)hint='Коснись своей улицы между перекрёстками';
+  if(!b.part)hint='Коснись улицы между перекрёстками';
   else if(b.redraw&&n<2)hint=n?'Задай новый путь от жёлтой точки':'Укажи новое начало';
   else if(!plan.error){
-   hint=Math.round(b.part.selected.length)+' м · '+(plan.lost||plan.isolated?'Без работы '+plan.lost+' · без ветврача '+plan.isolated:'Доступ сохранён');
+   hint=(b.part.source==='base'?'Исходная улица · ':'')+Math.round(b.part.selected.length)+' м · '+(plan.lost||plan.isolated?'Без работы '+plan.lost+' · без ветврача '+plan.isolated:'Доступ сохранён');
    confirm=b.redraw?'Заменить · '+plan.cost:'Снести';
   }
  }else if(road){
@@ -295,7 +323,7 @@ function renderBuild(){
   confirm='Выделить · '+plan.lots.length;
  }
  const button=(cmd,title,style='secondary')=>'<button class="'+style+'" data-action="'+cmd+'">'+title+'</button>';
- $('#context').innerHTML='<div class="draft"><div><strong>'+(projects[b.kind]||districtTools[b.kind])[0]+'</strong><span>'+hint+'</span></div>'+
+ $('#context').innerHTML='<div class="draft"><div><strong>'+(b.restoreId?'Восстановить '+townLabel(removedLots(s.town).find(p=>p.id===b.restoreId)):b.move?townLabel(sites(s.town).find(p=>p.id===b.move)):(projects[b.kind]||districtTools[b.kind])[0])+'</strong><span>'+hint+'</span></div>'+
  '<div class="buildbar">'+button('leaveBuild','Выйти')+button('chooseTool','Сменить')+
  (road?'<button class="secondary" data-action="bend" aria-pressed="'+b.curved+'">'+(b.curved?'Дуга':'Угол')+'</button>':'')+
  (edit&&b.part&&!b.redraw&&!plan.error?button('redraw','Изменить'):'')+
@@ -305,13 +333,13 @@ function renderBuild(){
  world.showPlan(b);
 }
 function selectPoint(e){
- const b=blueprint,point=world.groundAt(e);
+ const b=blueprint;if(b.kind==='inspect')return inspectHit(world.getHit(e));const point=world.groundAt(e);
  if(!point)return;
  if(b.kind==='edit'&&!b.redraw){
   b.part=section(s.town,point);
-  if(!b.part)toast('Можно менять только свои улицы');
+  if(!b.part)toast('Коснись действующей улицы');
  }else if(b.kind==='avenue'||b.redraw){
-  const p=snap(b.redraw?{...s.town,roads:b.part.keep}:s.town,point);
+  const p=snap(b.redraw?{...s.town,roads:b.part.keep,baseRoadCuts:b.part.baseRoadCuts}:s.town,point);
   const trial=design(s.town,{...b,points:[...b.points,p]});
   if(b.points.length&&trial.error)return toast(trial.error);
   b.points.push(p);
@@ -319,16 +347,16 @@ function selectPoint(e){
  renderBuild();
 }
 function confirmBuild(){
- const b=blueprint;if(!b||b.plan.error)return;
- const t=s.town,old=t.roads;
+ const b=blueprint;if(!b||!b.plan||b.plan.error)return;
+ const t=s.town,old=t.roads,oldCuts=t.baseRoadCuts;
  budget(t,Date.now());
- const result=construct(s,b);
+ const result=b.restoreId?restoreLot(s,b.restoreId,b.point):construct(s,b);
  if(!result.ok)return toast(result.reason==='insufficient-coins'?'Не хватает монет':'Проверь место строительства');
- undoRoad=b.kind==='edit'?{old,current:t.roads,cost:result.cost}:null;
+ undoRoad=b.kind==='edit'?{old,oldCuts,current:s.town.roads,currentCuts:s.town.baseRoadCuts,cost:result.cost}:null;
+ if(b.move||b.restoreId){world.hidePlan();setTool(null);townAction(result);if(b.restoreId)toast('Здание восстановлено по новому адресу');return}
  blueprint={kind:b.kind,points:[],curved:b.curved};
  townAction(result);
- if(b.move)setTool(null);
- else if(b.plan.lots)toast(t.zones.slice(-b.plan.lots.length).find(q=>q.wait)?.wait||'Зона выделена · строительство начнётся автоматически');
+ if(b.plan.lots)toast(t.zones.slice(-b.plan.lots.length).find(q=>q.wait)?.wait||'Зона выделена · строительство начнётся автоматически');
  else if(b.kind==='edit')toast(b.redraw?'Маршруты обновлены':'Участок улицы снесён');
  else if(b.kind==='residence'){
   const family=t.frontages.at(-1).resident;
@@ -403,7 +431,7 @@ function cityCommand(key,arg){
   case 'transport':openTransport();break;
   case 'locate':{
    const p=sites(s.town).find(q=>q.id===arg);
-   if(p&&view==='city'){closeModal();framePoint(position(p),33)}
+   if(p){if(view!=='city')go('city');if(world?.townScene?.ready){closeModal();framePoint(position(p),33)}}
    break;
   }
   case 'locateZone':{
@@ -430,8 +458,8 @@ function cityCommand(key,arg){
   case 'redraw':
    blueprint.redraw=true;blueprint.points=[blueprint.part.selected.path[0]];renderBuild();break;
   case 'restoreRoad':
-   if(undoRoad&&undoRoad.current===s.town.roads&&!s.town.delivery){
-    s.town.roads=undoRoad.old;s.coins+=undoRoad.cost;undoRoad=null;rebuild();toast('Улица восстановлена');
+   if(undoRoad&&undoRoad.current===s.town.roads&&undoRoad.currentCuts===s.town.baseRoadCuts&&!s.town.delivery){
+    budget(s.town,Date.now());s.town.roads=undoRoad.old;if(undoRoad.oldCuts===undefined)delete s.town.baseRoadCuts;else s.town.baseRoadCuts=undoRoad.oldCuts;s.coins+=undoRoad.cost;undoRoad=null;rebuild();toast('Улица восстановлена');
    }else toast('Сейчас вернуть улицу нельзя');
    break;
   case 'undoPoint':
@@ -448,9 +476,15 @@ function cityCommand(key,arg){
   case 'move':{
    if(s.town.delivery)return toast('Дождись завершения выезда');
    const p=sites(s.town).find(p=>p.id===arg);
-   if(p&&world.townScene)setTool(p.kind,arg);break;
+   if(p){if(view!=='city')go('city');if(world?.townScene?.ready)setTool(p.kind,arg);else toast('Открой город и повтори перенос')}break;
   }
-  case 'improve':if(townAction(upgradeLot(s,arg)))openLot(arg);break;
+  case 'manageLot':openLot(arg,true);break;
+  case 'askDemolish':askDemolish(arg);break;
+  case 'demolishLot':if(tabName==='mayor'&&[...$('#modalContent').querySelectorAll('[data-action]')].some(b=>b.dataset.action==='demolishLot:'+arg))changeArchive(arg,false);break;
+  case 'restoreLot':changeArchive(arg,true);break;
+  case 'restoreMove':{const p=removedLots(s.town).find(q=>q.id===arg);if(p&&!s.town.delivery){if(view!=='city')go('city');if(world?.townScene?.ready)setTool(p.kind,null,arg)}break;}
+  case 'manageHouse':go(arg);if(view==='home')openHouses();break;
+  case 'improve':if(townAction(upgradeLot(s,arg)))openLot(arg,true);break;
   case 'clients':openPopulation(arg);break;
   case 'serve':{
    const job=serve(s,arg,Date.now());
@@ -488,8 +522,8 @@ function actions(cmd){advanceClock();const separator=cmd.indexOf(':'),key=separa
  if(key==='speed')return speedGame();if(key==='hit')return hitPaw(+arg);if(key==='games')return openGames();
  if(key==='pairs')return openPairs();
  if(key==='pair')return flipPair(+arg);
- if(careModes[key])return startGesture(key);if(key==='retryCity'){prepareCity();return}if(key==='mayor')return openMayor();if(key==='population')return openPopulation();if(key==='lot')return openLot(arg);
-if(key==='help')return modal('Как играть','<p class="sub">Карамелечка — твой маленький живой мир.</p><p class="sub">Версия 0.6.1</p>'+card('🐾','Выбери друга','Коснись питомца, чтобы приблизиться. Повторное касание — погладить.','','')+card('🥣','Уход через предметы','Коснись миски, купалки или лежанки. Выполняй действие пальцем.','','')+card('🌳','Свободная прогулка','Коснись земли, чтобы питомец подошёл туда. Свайп вращает камеру, два пальца меняют масштаб.','','')+card('▩','Зарабатывай и развивайся','Задания и блоки приносят монеты на дом, одежду и новых друзей.','',''),'help');if(['home','home2','city','park','shop','vet','hotel'].includes(key))return go(key);if(key==='pets')return openPets();if(key==='tasks')return openTasks();if(key==='blocks')return openBlocks();if(key==='adopt')return editPet();if(key==='select'){let q=s.pets.find(x=>x.id===arg);if(q){if(q.id===s.active)return editPet(q.id);s.active=q.id;s.house=q.house;view='home';closeModal();rebuild();toast('Выбран '+q.name)}return}if(key==='clothes')return openClothes();if(key==='houses')return openHouses();if(key==='shopItems')return openShop();if(key==='buy'){let p=products.find(q=>q.k===arg);if(p&&!house()[p.k]&&spend(p.c)){house()[p.k]=true;if(arg==='feeder'||arg==='waterer')refillDevice(house(),arg,lastTick);if(arg==='toy'&&pet().house===s.house)pet().needs.mood=clamp(pet().needs.mood+12);save();buildScene();openShop();toast('Куплено: '+p.n)}return}if(key==='wear'){if(emptyHome()){toast('Сначала выбери питомца');return}let o=outfits[+arg];if(!s.inventory.includes(o)){if(!spend(65+Number(arg)*15))return;s.inventory.push(o)}pet().outfit=o;closeModal();s.house=pet().house;view='close';rebuild();toast('Наряд обновлён');return}if(key==='house'){let i=+arg,h=s.houses[i];if(!h.unlocked){if(!spend(i===1?260:400+i*100))return;h.unlocked=true;toast('Новый дом открыт!')}s.house=i;let q=s.pets.find(p=>p.house===i);if(q)s.active=q.id;view='home';closeModal();rebuild();return}if(key==='newhouse'){let price=400+s.houses.length*100;if(!spend(price))return;s.houses.push({name:'Дом № '+(s.houses.length+1),level:1,feeder:false,waterer:false,bed:false,toy:false,unlocked:true});save();openHouses();return}if(key==='upgrade'){if(!spend(house().level*100))return;house().level++;save();openHouses();buildScene();toast('Дом улучшен до уровня '+house().level);return}if(key==='find'){let p=pet();p.missing=false;p.location='home';p.needs.mood=clamp(p.needs.mood+30);p.needs.food=clamp(p.needs.food+20);s.house=p.house;view='home';rebuild();toast('Питомец найден и снова дома!');return}if(key==='heal'){if(spend(40)){pet().needs.health=100;pet().needs.mood=clamp(pet().needs.mood+15);inc('heal');closeModal();update();toast('Питомец здоров!')}return}if(key==='exam')return exam();if(key.startsWith('hotel')&&key!=='hotel')return hotel(+key.slice(5));if(key==='return'){pet().hotelUntil=0;pet().location='home';s.house=pet().house;view='home';rebuild();toast('С возвращением!');return}if(key==='claim'){resetTasks();let t=tasks.find(t=>t.k===arg);if(t&&!s.tasks.claimed.includes(arg)&&(s.tasks.counts[arg]||0)>=t.nmax){s.tasks.claimed.push(arg);earn(t.r);save();openTasks();toast('Награда +'+t.r+' монет!')}return}if(key==='restart'){modal('Начать заново?',card('blocks','Текущий раунд завершится','Рекорд и монеты сохранятся','Заново','newblock')+'<button class="secondary full" data-action="blocks">Продолжить</button>','games');return}if(key==='newblock'){s.block=null;save();openBlocks()}}
+ if(careModes[key])return startGesture(key);if(key==='mayor')return openMayor();if(key==='population')return openPopulation();if(key==='lot')return openLot(arg);
+if(key==='help')return modal('Как играть','<p class="sub">Карамелечка — твой маленький живой мир.</p><p class="sub">Версия 0.7.0</p>'+card('🐾','Выбери друга','Коснись питомца, чтобы приблизиться. Повторное касание — погладить.','','')+card('🥣','Уход через предметы','Коснись миски, купалки или лежанки. Выполняй действие пальцем.','','')+card('🌳','Свободная прогулка','Коснись земли, чтобы питомец подошёл туда. Свайп вращает камеру, два пальца меняют масштаб.','','')+card('▩','Зарабатывай и развивайся','Задания и блоки приносят монеты на дом, одежду и новых друзей.','',''),'help');if(['home','home2','city','park','shop','vet','hotel'].includes(key))return go(key);if(key==='pets')return openPets();if(key==='tasks')return openTasks();if(key==='blocks')return openBlocks();if(key==='adopt')return editPet();if(key==='select'){let q=s.pets.find(x=>x.id===arg);if(q){if(q.id===s.active)return editPet(q.id);s.active=q.id;s.house=q.house;view='home';closeModal();rebuild();toast('Выбран '+q.name)}return}if(key==='clothes')return openClothes();if(key==='houses')return openHouses();if(key==='shopItems')return openShop();if(key==='buy'){let p=products.find(q=>q.k===arg);if(p&&!house()[p.k]&&spend(p.c)){house()[p.k]=true;if(arg==='feeder'||arg==='waterer')refillDevice(house(),arg,lastTick);if(arg==='toy'&&pet().house===s.house)pet().needs.mood=clamp(pet().needs.mood+12);save();buildScene();openShop();toast('Куплено: '+p.n)}return}if(key==='wear'){if(emptyHome()){toast('Сначала выбери питомца');return}let o=outfits[+arg];if(!s.inventory.includes(o)){if(!spend(65+Number(arg)*15))return;s.inventory.push(o)}pet().outfit=o;closeModal();s.house=pet().house;view='close';rebuild();toast('Наряд обновлён');return}if(key==='house'){let i=+arg,h=s.houses[i];if(!h.unlocked){if(!spend(i===1?260:400+i*100))return;h.unlocked=true;toast('Новый дом открыт!')}s.house=i;let q=s.pets.find(p=>p.house===i);if(q)s.active=q.id;view='home';closeModal();rebuild();return}if(key==='newhouse'){let price=400+s.houses.length*100;if(!spend(price))return;s.houses.push({name:'Дом № '+(s.houses.length+1),level:1,feeder:false,waterer:false,bed:false,toy:false,unlocked:true});save();openHouses();return}if(key==='upgrade'){if(!spend(house().level*100))return;house().level++;save();openHouses();buildScene();toast('Дом улучшен до уровня '+house().level);return}if(key==='find'){let p=pet();p.missing=false;p.location='home';p.needs.mood=clamp(p.needs.mood+30);p.needs.food=clamp(p.needs.food+20);s.house=p.house;view='home';rebuild();toast('Питомец найден и снова дома!');return}if(key==='heal'){if(spend(40)){pet().needs.health=100;pet().needs.mood=clamp(pet().needs.mood+15);inc('heal');closeModal();update();toast('Питомец здоров!')}return}if(key==='exam')return exam();if(key.startsWith('hotel')&&key!=='hotel')return hotel(+key.slice(5));if(key==='return'){pet().hotelUntil=0;pet().location='home';s.house=pet().house;view='home';rebuild();toast('С возвращением!');return}if(key==='claim'){resetTasks();let t=tasks.find(t=>t.k===arg);if(t&&!s.tasks.claimed.includes(arg)&&(s.tasks.counts[arg]||0)>=t.nmax){s.tasks.claimed.push(arg);earn(t.r);save();openTasks();toast('Награда +'+t.r+' монет!')}return}if(key==='restart'){modal('Начать заново?',card('blocks','Текущий раунд завершится','Рекорд и монеты сохранятся','Заново','newblock')+'<button class="secondary full" data-action="blocks">Продолжить</button>','games');return}if(key==='newblock'){s.block=null;save();openBlocks()}}
 document.addEventListener('click',e=>{let b=e.target.closest('button');if(!b)return;if(b.dataset.category){stopGesture();category=b.dataset.category;renderContext();return}if(b.dataset.go)go(b.dataset.go);else if(b.dataset.tab)actions(b.dataset.tab);else if(b.dataset.action)actions(b.dataset.action)});
 const shapes=[[[0,0]],[[0,0],[1,0]],[[0,0],[0,1]],[[0,0],[1,0],[2,0]],[[0,0],[0,1],[0,2]],[[0,0],[1,0],[0,1],[1,1]],[[0,0],[0,1],[1,1]],[[0,0],[1,0],[1,1]],[[0,0],[1,0],[2,0],[1,1]],[[0,0],[0,1],[0,2],[1,2]],[[0,0],[1,0],[2,0],[0,1],[1,1],[2,1]],[[0,0],[1,0],[2,0],[3,0]],[[0,0],[0,1],[0,2],[0,3]],[[0,0],[1,0],[2,0],[0,1],[0,2]]],colors=['#ff7658','#39d9a2','#43baff','#fa649d','#ffc642','#a688ff'];
 let selected=0,preview=null,drag=null;
@@ -598,4 +632,4 @@ function bindBlock(){
 setInterval(cityPulse,500);rebuild();modelsReady.then(()=>{if(!gesture)buildScene()});if(absent>24)toast('С возвращением! Проверь, как поживают питомцы.');if(s.pets.some(p=>p.missing))toast('Один питомец потерялся. Его можно найти!');
 setInterval(()=>{advanceClock();renderPanel();save()},30000);document.addEventListener('visibilitychange',()=>{advanceClock();wasHidden=document.visibilityState==='hidden';if(!wasHidden){simulate(s,{from:lastTick,to:lastTick,offline:false});rebuild()}save()});addEventListener('pagehide',()=>{advanceClock();wasHidden=true;save()});addEventListener('pageshow',e=>{if(e.persisted){advanceClock();wasHidden=document.visibilityState==='hidden';if(!wasHidden){simulate(s,{from:lastTick,to:lastTick,offline:false});rebuild()}save()}});
 addEventListener('storage',e=>{if(e.key===SAVE_KEY||e.key===null){if(!saveStore.check())showSaveIssue()}});
-if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js?v=061',{updateViaCache:'none'}).then(reg=>{reg.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{})})}).catch(()=>{});
+if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js?v=070',{updateViaCache:'none'}).then(reg=>{reg.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{})})}).catch(()=>{});

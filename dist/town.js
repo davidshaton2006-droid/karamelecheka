@@ -1,5 +1,5 @@
-import {zonePlan,zoneDemand,revision,employment} from './planning.js?v=061';
-import {sites,position,frontage,roadProposal,network} from './streets.js?v=061';
+import {zonePlan,zoneDemand,revision,employment} from './planning.js?v=070';
+import {sites,position,siteDoor,frontage,roadProposal,network,distance,normalizeBaseRoadCuts,nearest,baseStreets,custom} from './streets.js?v=070';
 // Additive, deterministic town state. NPC residents are NOT player-owned pets:
 // their lifecycle does not feed into the player's care, quests, or coin rewards.
 // Coordinates are persistent keys and independent of the renderer's world origin.
@@ -17,6 +17,13 @@ const reserved = new Map([
   [key(0,0),'player'], [key(1,0),'home2'], [key(0,-1),'park'],
   [key(-1,0),'shop'], [key(0,1),'vet'], [key(1,-1),'hotel'],
 ]);
+// Stable logical identities for the six playable destinations. Their physical
+// sites can move, but deleting one would remove a player/service game loop.
+const essentialKinds=new Set(reserved.values());
+const upgradeableCore=new Set(['shop','vet','hotel','park']);
+export const isEssentialLot=p=>essentialKinds.has(p?.kind);
+export const removedLots=t=>[...(t?.plots||[]),...(t?.frontages||[])].filter(p=>p.removed===true);
+const worldPoint=p=>record(p)&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&Math.abs(p.x)<=1e6&&Math.abs(p.z)<=1e6;
 const starterResidences = new Set([
   key(-2,-1), key(-2,1), key(-1,-2), key(1,2), key(2,-1), key(2,1),
 ]);
@@ -251,14 +258,14 @@ export function develop(s,id,kind){
 }
 export function upgradeLot(s,id){
  const t=mutableTown(s),lot=t&&sites(t).find(p=>p.id===id);
- if(!lot||!Object.hasOwn(projects,lot.kind))return fail('invalid-plot');
+ if(!lot||(!Object.hasOwn(projects,lot.kind)&&!upgradeableCore.has(lot.kind)))return fail('invalid-plot');
  const cost=60*lot.level;
  if(s.coins<cost)return fail('insufficient-coins',cost);
  lot.level++;s.coins-=cost;return {ok:true,cost};
 }
 export function relocate(s,from,to){
  const town=mutableTown(s),a=town?.plots.find(p=>p.id===from),b=town?.plots.find(p=>p.id===to);
- if(!a||!Object.hasOwn(projects,a.kind)||b?.kind!=='vacant')return fail('invalid-plot');
+ if(!a||a.removed||!Object.hasOwn(projects,a.kind)||b?.kind!=='vacant'||b.removed)return fail('invalid-plot');
  const {x,z,id}=b;
  const moved={...a,x,z,id};
  if(a.resident){
@@ -268,6 +275,49 @@ export function relocate(s,from,to){
  town.plots=town.plots.map(p=>p===a?plotAt(a.x,a.z,false):p===b?moved:p);
  return {ok:true,cost:0};
 }
+// Explicit demolition archives the entire purchased building/family. It
+// removes geometry/jobs/traffic from active sites without reusing its ID or
+// destroying the resident. The player can restore a site without a refund loop.
+export function destroyLot(s,id){
+ const t=mutableTown(s);if(!t)return fail('invalid-state');
+ if(t.delivery)return fail('active-delivery');
+ const p=sites(t).find(q=>q.id===id);
+ if(!p||['vacant','avenue'].includes(p.kind))return fail('invalid-plot');
+ if(isEssentialLot(p))return fail('essential-lot');
+ p.removed=true;s.town=t;
+ return {ok:true,cost:0};
+}
+function applySite(t,p,site){
+ if(t.plots.includes(p)){
+  // x,z,id remain the original integer address and resident identity.
+  Object.assign(p,{wx:site.x,wz:site.z,door:{...site.door},angle:site.angle});
+ }else{
+  // Frontage ID is a persistent purchased address even when it moves.
+  Object.assign(p,{x:site.x,z:site.z,door:{...site.door},angle:site.angle});
+ }
+}
+export function restoreLot(s,id,point){
+ const t=mutableTown(s);if(!t)return fail('invalid-state');
+ if(t.delivery)return fail('active-delivery');
+ const p=removedLots(t).find(q=>q.id===id);
+ if(!p||isEssentialLot(p)||['vacant','avenue'].includes(p.kind))return fail('invalid-plot');
+ if(point!==undefined){
+  const plan=frontage(t,p.kind,point,p.id);
+  if(plan.error||!worldPoint(plan.site)||!worldPoint(plan.site.door))return fail('invalid-plot');
+  applySite(t,p,plan.site);
+ }else{
+  const at=position(p),door=siteDoor(p,t);
+  // Preserve the exact old physical address; do not unexpectedly snap to a
+  // different street. If it is blocked, let the player choose a new address.
+  const occupied=sites(t).concat(t.zones||[]).filter(q=>!['vacant','avenue'].includes(q.kind));
+  const street=nearest(at,baseStreets(t).concat(custom(t)));
+  if(!worldPoint(at)||!worldPoint(door)||!network(t).locate(door,{snapTolerance:.01})||!street||street.d<4.96||
+    occupied.some(q=>q.id!==p.id&&distance(position(q),at)<8.6))return fail('invalid-plot');
+ }
+ delete p.removed;s.town=t;
+ return {ok:true,cost:0};
+}
+
 const errands=[
  ['clinic','Пора на осмотр','Провести осмотр'],
  ['market','Заканчивается корм','Подобрать корм'],
@@ -362,6 +412,17 @@ export function budget(town,now){
 
 function validDistrict(t){
  const within=p=>record(p)&&Number.isFinite(p.x)&&Number.isFinite(p.z);
+ // Optional edits on old integer plot records. Never coerce malformed
+ // coordinates or a removed essential site to a new default city.
+ for(const p of Array.isArray(t.plots)?t.plots:[]){
+  if(!record(p))continue;
+  if('removed' in p&&(typeof p.removed!=='boolean'||p.removed&&
+    (essentialKinds.has(p.kind)||reserved.has(key(p.x,p.z))||['vacant','avenue'].includes(p.kind))))return false;
+  if('wx' in p||'wz' in p||'door' in p){
+   if(!worldPoint({x:p.wx,z:p.wz})||!worldPoint(p.door)||!Number.isFinite(p.angle))return false;
+  }
+ }
+ if(t.baseRoadCuts!==undefined&&(!Array.isArray(t.baseRoadCuts)||t.baseRoadCuts.length>40000||normalizeBaseRoadCuts(t.baseRoadCuts)===null))return false;
  if(t.zones!==undefined&&(!Array.isArray(t.zones)||!t.zones.every(p=>within(p)&&within(p.door)&&Number.isFinite(p.angle)&&
     ['residence','market'].includes(p.kind)&&Number.isSafeInteger(p.since)&&(p.wait===undefined||name(p.wait))&&[0,1,2].includes(p.phase))))return false;
  if(t.gridRadius!==undefined&&(!integer(t.gridRadius)||t.gridRadius<2||t.gridRadius>t.radius))return false;
@@ -377,7 +438,7 @@ function validDistrict(t){
  if(t.frontages!==undefined){
   if(!Array.isArray(t.frontages))return false;
   for(const p of t.frontages){
-   if(!within(p)||!within(p.door)||!Number.isFinite(p.angle)||!positiveLevel(p.level)||!Object.hasOwn(projects,p.kind)||p.kind==='avenue'||!/^site-\d+$/.test(p.id)||seen.has(p.id))return false;
+   if(!within(p)||!within(p.door)||!Number.isFinite(p.angle)||!positiveLevel(p.level)||!Object.hasOwn(projects,p.kind)||p.kind==='avenue'||!/^site-\d+$/.test(p.id)||seen.has(p.id)||('removed' in p&&typeof p.removed!=='boolean'))return false;
    if(p.kind==='residence'&&(!name(p.resident?.name)||!name(p.resident?.pet?.name)||!['cat','dog'].includes(p.resident.pet.species)))return false;
    seen.add(p.id);
   }
@@ -385,21 +446,32 @@ function validDistrict(t){
  return true;
 }
 export function design(town,tool){
+ if(!tool||typeof tool!=='object')return {error:'Выбери действие'};
  if(tool.kind==='edit')return revision(town,tool.part,tool.redraw?tool.points:null,tool.curved);
  if(tool.kind==='housing'||tool.kind==='shops')return zonePlan(town,tool.kind==='housing'?'residence':'market',tool.point);
- if(tool.kind==='avenue')return roadProposal(town,tool.points,tool.curved);
- if(!tool.point||!Object.hasOwn(projects,tool.kind))return {error:'Коснись земли рядом с дорогой'};
+ if(tool.kind==='avenue')return roadProposal(town,tool.points||[],tool.curved);
+ const old=tool.move&&sites(town).find(p=>p.id===tool.move);
+ if(tool.move){
+  if(!old||old.kind!==tool.kind||['vacant','avenue'].includes(old.kind))return {error:'Объект не найден'};
+  if(town.delivery)return {error:'Дождись завершения выезда'};
+ }else if(!Object.hasOwn(projects,tool.kind))return {error:'Выбери здание'};
+ if(!worldPoint(tool.point))return {error:'Коснись земли рядом с дорогой'};
  const result=frontage(town,tool.kind,tool.point,tool.move);
+ if(result.site&&(!worldPoint(result.site)||!worldPoint(result.site.door)||!Number.isFinite(result.site.angle)))return {error:'Выбери допустимый адрес'};
  return {...result,cost:tool.move?0:projects[tool.kind][2]};
 }
 export function construct(s,tool,now=Date.now()){
  const t=mutableTown(s);
  if(!t)return fail('invalid-state');
+ if(tool?.move&&t.delivery)return fail('active-delivery');
  const plan=design(t,tool);
  if(plan.error)return fail('invalid-plot');
  if(s.coins<plan.cost)return fail('insufficient-coins',plan.cost);
  if(plan.roads){
+  // Road section edits carry both mutable polylines and the deletions on
+  // canonical roads; applying only one would silently resurrect streets.
   t.roads=plan.roads;
+  if(plan.baseRoadCuts!==undefined)t.baseRoadCuts=plan.baseRoadCuts;
  }else if(plan.lots){
   (t.zones??=[]).push(...plan.lots.map((p,i)=>({...p,phase:0,since:now+i*4000})));
   grow(t,now);
@@ -407,12 +479,12 @@ export function construct(s,tool,now=Date.now()){
   (t.roads??=[]).push({path:plan.path.map(({x,z})=>({x,z})),length:plan.length});
  }else{
   const old=tool.move&&sites(t).find(p=>p.id===tool.move);
-  if(tool.move&&old?.kind!==tool.kind)return fail('invalid-plot');
-  const list=t.frontages??=[];
-  const p=newSite(t,plan.site,old);
-  if(old?.door)list.splice(list.indexOf(old),1);
-  else if(old)t.plots[t.plots.indexOf(old)]=plotAt(old.x,old.z,false);
-  list.push(p);
+  if(old){
+   applySite(t,old,plan.site);
+  }else{
+   const list=t.frontages??=[];
+   list.push(newSite(t,plan.site));
+  }
  }
  s.coins-=plan.cost;s.town=t;
  return {ok:true,cost:plan.cost};

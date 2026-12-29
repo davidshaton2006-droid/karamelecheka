@@ -139,7 +139,7 @@ async function run(browser){
  await page.locator('.nav [data-go="city"]').tap();
  await page.waitForSelector('#cityLoading',{state:'hidden'});
  await tap('mayor');await tap('plan');
- await page.locator('[data-action="lot:site-1"]').tap();
+ await page.locator('[data-action="manageLot:site-1"], [data-action="lot:site-1"]').tap();
  assert.equal(await page.innerText('#modalTitle'),'Ветклиника');
  await page.locator('#close').tap();
  await page.waitForFunction(()=>document.querySelector('#dispatchHint')&&!document.querySelector('#dispatchHint').hidden);
@@ -147,7 +147,7 @@ async function run(browser){
  await tap('districts');
  await page.waitForFunction(()=>document.querySelector('#modalContent')?.textContent.includes('Свободных зон пока нет'),null,{timeout:55000});
  await page.locator('#close').tap();await tap('mayor');await tap('plan');
- await tap('lot:site-2');
+ await page.locator('[data-action="manageLot:site-2"], [data-action="lot:site-2"]').tap();
  await tap('commute:site-2');
  console.log('Chrome: automatic occupation, employment and commute view OK');
  console.log('Chrome: free street, curve, undo, clinic placement, city dispatch, reload OK');
@@ -156,6 +156,7 @@ async function run(browser){
  console.log('Chrome 390x844: cancel, 4 bath stages, 3 zones, one reward, reload OK');
 }
 (async()=>{
- const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
+ const opts=process.env.QA_CHROMIUM_EXECUTABLE?{executablePath:process.env.QA_CHROMIUM_EXECUTABLE}:{channel:'chrome'};
+ const browser=await chromium.launch({...opts,args:['--enable-unsafe-swiftshader']});
  try{await run(browser)}finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

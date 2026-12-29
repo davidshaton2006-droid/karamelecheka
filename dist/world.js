@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.js';
-import {icon,actionIcon} from './icons.js?v=061';
-import * as petModels from './pet-models.js?v=061';
+import {icon,actionIcon} from './icons.js?v=070';
+import * as petModels from './pet-models.js?v=070';
 const {detailedAnimal,animateDetail,reactPet}=petModels;
-import {buildTownScene,buildParkScene,addStreetLife,townPlotPosition,designLayer} from './town-world.js?v=061';
+import {buildTownScene,buildParkScene,addStreetLife,designLayer} from './town-world.js?v=070';
 const matCache=new Map(), sphereGeo=new T.SphereGeometry(1,32,24), boxGeo=new T.BoxGeometry(1,1,1), cylinderGeo=new T.CylinderGeometry(1,1,1,24);
 const mat=(c,rough=.8)=>{let k=c+':'+rough;if(!matCache.has(k))matCache.set(k,new T.MeshStandardMaterial({color:c,roughness:rough}));return matCache.get(k)};
 const put=(g,geo,c,x,y,z,sx,sy,sz)=>{let m=new T.Mesh(geo,mat(c));m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=false;m.receiveShadow=false;g.add(m);return m};
@@ -168,13 +168,15 @@ export class World{
   if(previous&&previous.core===!!this.townScene?.coreBounds){this.focus.copy(previous.focus);this.angle=previous.angle;this.targetAngle=previous.targetAngle;this.setPinch(previous.zoom);this.followPet=previous.follow;for(const e of this.pets){const old=previous.pets.find(p=>p.id===e.p.id);if(!old)continue;const obstacles=this.view==='city'?this.townScene?.blocked:this.view==='park'?this.parkScene?.blocked:null;if(obstacles?.some(r=>insideRect(old.position.x,old.position.z,r)))continue;e.a.position.copy(old.position);e.a.rotation.y=old.rotation;e.x=old.position.x;e.z=old.position.z;if(old.destination){const route=planWalk(e.a.position,old.path?.at(-1)||old.destination,this.sceneBounds(),obstacles||[]);if(route?.length){e.a.userData.destination=route.shift();e.a.userData.walkPath=route}}}}
   this.clampFocus();this.updateCamera(0);this.labelLayoutDirty=true;this.lastLabelFrame='';
  }
- buildScene(view,s){this.townScene=null;this.parkScene=null;this.clear();this.view=view;this.lastCityFrame='';if(this.renderer instanceof CanvasRenderer)this.renderer.lastDraw=0;this.isPrivateCity=false;this.activeId=s.active;this.foam=[];let g=this.group;const grass='#83c779';this.angle=0;this.targetAngle=0;this.zoomed=view==='close';this.pinchScale=1;let city=view==='city',close=view==='close';this.baseDistance=city?22:close?5.1:view==='home'?10.5:12;this.focus.set(0,close?1.05:city?1.1:.7,0);this.scene.background.set(city?'#aecdbd':view==='home'||close?'#bde6ff':'#b3d2c1');let ground=box(g,grass,0,-.13,0,city?24:19,.2,city?24:19);ground.receiveShadow=true;
+ buildScene(view,s){this.townScene=null;this.parkScene=null;this.clear();this.view=view;this.lastCityFrame='';if(this.renderer instanceof CanvasRenderer)this.renderer.lastDraw=0;this.activeId=s.active;this.foam=[];let g=this.group;const grass='#83c779';this.angle=0;this.targetAngle=0;this.zoomed=view==='close';this.pinchScale=1;let city=view==='city',close=view==='close';this.baseDistance=city?22:close?5.1:view==='home'?10.5:12;this.focus.set(0,close?1.05:city?1.1:.7,0);this.scene.background.set(city?'#aecdbd':view==='home'||close?'#bde6ff':'#b3d2c1');let ground=box(g,grass,0,-.13,0,city?24:19,.2,city?24:19);ground.receiveShadow=true;
   if(city){
     const town=this.townScene=buildTownScene(s);g.clear();g.add(town.group);this.focus.set(...town.focus);this.baseDistance=town.distance;this.targetAngle=.12;this.angle=.12;this.scene.background.set('#56bbd8');
     this.scene.background.set('#94cd88');
     this.streetLife=addStreetLife(g,s.town,this.residentTraffic,this.residentVisuals??=new Map(),town.blocked);
     this.residentTraffic=this.streetLife.runtime;
-    this.lots=s.town.plots.filter(p=>p.kind!=='vacant'&&!town.coreLandmarks.some(l=>l.plotId===p.id)).map(p=>({...townPlotPosition(p),id:p.id}));
+    // Only current scene addresses participate in ground picking; removed
+    // or relocated legacy grid entries must never remain ghost hit targets.
+    this.lots=town.landmarks.filter(l=>!town.coreLandmarks.some(c=>c.plotId===l.plotId)).map(l=>({x:l.position[0],z:l.position[2],id:l.plotId}));
     for(const l of town.coreLandmarks)this.label(l.label,...l.position,l.action);
     const p=s.pets.find(p=>p.id===s.active&&!p.missing&&p.location!=='hotel');
     if(p&&town.ready!==false){const a=animal(p),[x,y,z]=town.spawn;a.scale.multiplyScalar(.36);a.position.set(x,y,z);a.rotation.y=.12;g.add(a);const sh=contactShadow(g,x,z,.19);sh.scale.setScalar(.36);this.pets.push({a,p,x,z,shadow:sh,shadowScale:.36});this.label(p.name,x,.90,z+.18,'pet:'+p.id)}
@@ -242,12 +244,11 @@ export class World{
  projectPoint(x,y,z){let v=new T.Vector3(x,y,z).project(this.camera);let r=this.canvas.getBoundingClientRect();return {x:r.left+(v.x*.5+.5)*r.width,y:r.top+(-v.y*.5+.5)*r.height}}
  rayAt(e){let r=this.canvas.getBoundingClientRect();this.pointer.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);this.ray.setFromCamera(this.pointer,this.camera);return this.ray}
  getHit(e){if(!this.cameraReady||!this.sceneReady)return null;const ray=this.rayAt(e);this.group.updateMatrixWorld(true);
-  if(this.view==='city'&&this.townScene){const hits=ray.intersectObjects(this.group.children,true);for(const hit of hits){if(!visibleObject(hit.object))continue;let o=hit.object;while(o&&!o.userData.pet&&!o.userData.objectAction&&!o.userData.cityAction&&!o.userData.coreCity)o=o.parent;if(o?.userData.coreCity){let nearest=null,dist=2.3;for(const l of this.townScene.coreLandmarks||[]){const d=Math.hypot(hit.point.x-l.position[0],hit.point.z-l.position[2]);if(d<dist){dist=d;nearest=l}}return nearest?.action||null}if(o)return o.userData.cityAction|| (o.userData.pet?'pet:'+o.userData.pet:'object:'+o.userData.objectAction);if(hit.object.name==='new-district-roads'||hit.object.name==='project-overlay'){
+  if(this.view==='city'&&this.townScene){const hits=ray.intersectObjects(this.group.children,true);for(const hit of hits){if(!visibleObject(hit.object))continue;let o=hit.object;while(o&&!o.userData.pet&&!o.userData.objectAction&&!o.userData.cityAction)o=o.parent;if(o)return o.userData.cityAction|| (o.userData.pet?'pet:'+o.userData.pet:'object:'+o.userData.objectAction);if(hit.object.name==='new-district-roads'||hit.object.name==='project-overlay'){
    const lot=this.lots?.find(p=>Math.abs(p.x-hit.point.x)<5&&Math.abs(p.z-hit.point.z)<5);
    if(lot)return 'city:lot:'+lot.id;
   }
   if(!hit.object.material?.transparent)break}return null}
-  if(this.isPrivateCity&&this.privateMap){let h=ray.intersectObject(this.privateMap.mesh,false)[0];if(h){let nearest=null,dist=2.3;for(let l of this.privateMap.landmarks){let d=Math.hypot(h.point.x-l.position[0],h.point.z-l.position[2]);if(d<dist){dist=d;nearest=l}}if(nearest)return nearest.action}}
   let objects=[];this.group.traverse(o=>{if(o.userData.pet||o.userData.objectAction)objects.push(o)});let hits=ray.intersectObjects(objects,true);if(!hits.length){
    // Minimum target for small bowls and the ball on portrait screens.
    let nearest=null,d=24;

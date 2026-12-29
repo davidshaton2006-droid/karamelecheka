@@ -47,6 +47,13 @@ jobs:
         env:
           NO_TRAFFIC_SHOTS: 1
         run: node tests/traffic-browser.cjs
+      - name: Check editable center and building management in Chrome
+        timeout-minutes: 8
+        env:
+          NO_CITY_SHOTS: 1
+        run: |
+          node tests/core-city-browser.cjs
+          node tests/core-management-browser.cjs
   deploy:
     # PRs exercise the full gate but never have a deployment job.
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

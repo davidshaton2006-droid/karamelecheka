@@ -1,8 +1,8 @@
 // Runtime-only resident journeys. Centerline position is the authority; view
 // rebuilds replace routes, not positions or clocks. No save/economy mutation.
-import {network,sites,baseStreets,custom,nearest,distance} from './streets.js?v=061';
-import {employment} from './planning.js?v=061';
-import {requestFor} from './town.js?v=061';
+import {network,sites,baseStreets,custom,nearest,distance} from './streets.js?v=070';
+import {employment} from './planning.js?v=070';
+import {requestFor} from './town.js?v=070';
 const EPS=1e-4, STEP=.1;
 const labels={home:'Дома','to-work':'Едет на работу',working:'На работе','to-errand':'Едет по делам',errand:'По делам','to-home':'Едет домой',stranded:'Нет доступного пути'};
 const movingPhase=p=>['to-work','to-errand','to-home'].includes(p);
@@ -11,7 +11,8 @@ const pos=p=>({x:p.x,z:p.z});
 const finite=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.z);
 const length=path=>path.slice(1).reduce((n,p,i)=>n+distance(path[i],p),0);
 const seed=id=>[...String(id)].reduce((n,c)=>(n*31+c.charCodeAt(0))%997,0);
-const signature=t=>JSON.stringify([t.radius,t.gridRadius,(t.roads||[]).map(r=>r.path),sites(t).map(p=>[p.id,p.kind,p.x,p.z,p.door,p.level,p.resident?.id])]);
+// Base-road cuts and stable-ID relocation are first-class topology edits.
+const signature=t=>JSON.stringify([t.radius,t.gridRadius,t.baseRoadCuts||[],(t.roads||[]).map(r=>r.path),sites(t).map(p=>[p.id,p.kind,p.x,p.z,p.wx,p.wz,p.door,p.angle,p.level,p.resident?.id])]);
 const alias={clinic:'vet',market:'shop',garden:'park',inn:'hotel'};
 
 // Before the native virtual-start API is available, split the containing

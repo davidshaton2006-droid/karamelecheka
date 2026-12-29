@@ -82,7 +82,11 @@ export function trafficTurnPose(prepared,{end='destination',progress=0}={}){
  const r=endArrival(prepared,end),s=r.segments.at(-1),inset=endInset(r,false),center=sub(s.b,mul(s.d,inset));
  return ellipseTurn({center,d:s.d,r:s.r,lateral:prepared.offset,longitudinal:inset},clamp(progress,0,1));
 }
-function maneuverSpan(route,parking,atStart){return Math.min(route.length*.44,(atStart?route.segments[0]:route.segments.at(-1)).len*.92,Math.max(2.25,(parking?.setback||0)+1.15))}
+// The road graph is split at door projections/intersections, but adjacent
+// collinear graph edges are one physical approach. A short final graph edge
+// must not make a valid curb bay impossible or force a tiny visual manoeuvre.
+function terminalRun(route,atStart){const list=atStart?route.segments:route.segments.slice().reverse(),d=list[0].d;let total=0;for(const s of list){if(dot(s.d,d)<.99999)break;total+=s.len}return total;}
+function maneuverSpan(route,parking,atStart){return Math.min(route.length*.44,terminalRun(route,atStart)*.92,Math.max(2.25,Math.abs(parking?.setback||0)+1.15))}
 function connector(start,end,u){
  // Parking/departure may involve reversing. Keep the displayed orientation
  // continuous even when the direction of movement differs from heading.
@@ -151,6 +155,9 @@ function parkingRoads(prepared,segments,halfWidth){
  for(const s of segments||[]){if(!point(s?.a)||!point(s?.b)||length(sub(s.a,s.b))<EPS)continue;let h=finite(s.halfWidth)?s.halfWidth:finite(s.width)?s.width/2:finite(s.roadWidth)?s.roadWidth/2:halfWidth;if(h>=0)result.push({a:s.a,b:s.b,halfWidth:h})}
  return result;
 }
+// A bay just beyond a gate is valid only alongside a verified continuation
+// of the same road; never invent a strip into a disconnected vacant area.
+function continuationLength(s,roads){const intervals=[];for(const r of roads){const a=sub(r.a,s.b),b=sub(r.b,s.b);if(Math.abs(cross(a,s.d))>1e-4||Math.abs(cross(b,s.d))>1e-4)continue;const lo=Math.min(dot(a,s.d),dot(b,s.d)),hi=Math.max(dot(a,s.d),dot(b,s.d));if(hi>EPS)intervals.push([lo,hi])}intervals.sort((a,b)=>a[0]-b[0]);let end=0;for(const [lo,hi] of intervals){if(lo>end+1e-4)break;end=Math.max(end,hi)}return end;}
 /** Find a deterministic, parallel curb-side parking slot whose entire car
  * footprint clears all provided road strips and all known building/parked
  * car footprints. Pass complete local road and occupied-space information for
@@ -161,11 +168,18 @@ export function findParkingPose(prepared,{end='destination',segments=[],blocked=
  const route=endArrival(prepared,end),s=route.segments.at(-1),roads=parkingRoads(prepared,segments,roadHalfWidth),obstacles=(blocked||[]).filter(validRect).map(rectPoly);
  for(const p of occupied||[]){if(validRect(p))obstacles.push(rectPoly(p));else if(point(p)&&finite(p.angle))obstacles.push(obb(p,(p.carWidth||carWidth)+clearance,(p.carLength||carLength)+clearance))}
  const preferredSide=point(preferred)?(dot(sub(preferred,s.b),s.r)>=0?1:-1):1,sides=allowOtherSide?[preferredSide,-preferredSide]:[1];
- const setbacks=[];const maxSetback=Math.min(s.len-carLength*.5-clearance,route.length*.44-1.05);
- for(let d=carLength*.5+.38;d<=maxSetback+EPS;d+=carLength+.24)setbacks.push(d);
+ const setbacks=[],run=terminalRun(route,false),maxSetback=Math.min(run-.18,route.length*.44-.18);
+ // A car may straddle the gate's longitudinal coordinate when its *whole*
+ // footprint clears every road/building/parked vehicle. This is common on
+ // the compact core where gate nodes are only 1m apart.
+ for(let d=.30;d<=maxSetback+EPS;d+=.60)setbacks.push(d);
+ const forward=Math.min(1.95,continuationLength(s,roads)-.12,route.length*.44-.18);
+ for(let d=.45;d<=forward+EPS;d+=.60)setbacks.push(-d);
  if(!setbacks.length)return null;
- // Different residents sharing a gate try distinct deterministic slots first.
- const shift=Math.abs(Math.floor(slot)||0)%setbacks.length;setbacks.push(...setbacks.splice(0,shift));
+ setbacks.sort((a,b)=>Math.abs(a)-Math.abs(b)||b-a);
+ // Start with a near-gate candidate, while preserving a deterministic
+ // preference for residents that share the same destination.
+ const shift=Math.abs(Math.floor(slot)||0)%Math.min(3,setbacks.length);setbacks.push(...setbacks.splice(0,shift));
  for(const side of sides)for(const setback of setbacks)for(const extra of [0,.28,.56]){
   const lateral=roadHalfWidth+carWidth/2+clearance+.05+extra;
   const center=add(sub(s.b,mul(s.d,setback)),mul(s.r,lateral*side)),candidate={...center,angle:yaw(s.d),visible:true,setback,side,carWidth,carLength,end,endpoint:{...s.b},arrivalDirection:{...s.d}};const poly=obb(candidate,carWidth+clearance,carLength+clearance);

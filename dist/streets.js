@@ -1,15 +1,39 @@
 // Geometry in world metres. Old plot coordinates are converted only at the boundary.
-export const sites=t=>t.plots.concat(t.frontages||[]);
+export const sites=t=>t.plots.concat(t.frontages||[]).filter(p=>!p.removed);
 export const gridRadius=t=>t.gridRadius??t.radius;
 export const extent=t=>({x:(t.radius+1)*12+36,z:(t.radius+.5)*12+36});
-export const position=p=>p.door?{x:p.x,z:p.z}:{x:p.x===0?0:Math.sign(p.x)*(Math.abs(p.x)+.5)*12,z:p.z*12};
+// Stable saved grid addresses are independent of the editable world layout.
+const core=(plotId,x,z,doorZ)=>Object.freeze({plotId,x,z,door:Object.freeze({x:0,z:doorZ}),angle:x<0?Math.PI/2:-Math.PI/2});
+export const CORE_SITE_LAYOUT=Object.freeze({
+ shop:core('plot:-1:0',-5.5,-8,-9),hotel:core('plot:1:-1',5.5,-8,-7),
+ player:core('plot:0:0',-5.5,0,-1),vet:core('plot:0:1',5.5,0,1),
+ park:core('plot:0:-1',-5.5,8,7),home2:core('plot:1:0',5.5,8,9),
+});
+export const isCorePlot=p=>!!p&&Object.hasOwn(CORE_SITE_LAYOUT,p.kind)&&CORE_SITE_LAYOUT[p.kind].plotId===p.id;
+export function position(p){
+ if(Number.isFinite(p?.wx)&&Number.isFinite(p?.wz))return {x:p.wx,z:p.wz};
+ if(p?.door)return {x:p.x,z:p.z};
+ if(isCorePlot(p)){const {x,z}=CORE_SITE_LAYOUT[p.kind];return {x,z}}
+ return {x:p.x===0?0:Math.sign(p.x)*(Math.abs(p.x)+.5)*12,z:p.z*12};
+}
+export function siteDoor(p,town){
+ if(!p||typeof p!=='object')return null;
+ if(finite(p.door))return {x:p.door.x,z:p.door.z};
+ if(isCorePlot(p))return {...CORE_SITE_LAYOUT[p.kind].door};
+ const {x,z}=position(p);
+ return finite({x,z})?{x,z:z+(town&&z===gridRadius(town)*12?-6:6)}:null;
+}
+export const siteAngle=p=>Number.isFinite(p?.angle)?p.angle:isCorePlot(p)?CORE_SITE_LAYOUT[p.kind].angle:0;
+export function isCompactSite(p){const {x,z}=position(p);return isCorePlot(p)||(Math.abs(x)<11&&Math.abs(z)<12)}
+export function siteFootprint(p){const {x,z}=position(p);return {x,z,angle:siteAngle(p),halfWidth:isCompactSite(p)?2.6:4.3,halfDepth:isCompactSite(p)?3.4:4.3}}
+
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const mix=(a,b,u)=>({x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u});
 const minus=(a,b)=>({x:a.x-b.x,z:a.z-b.z});
 const cross=(a,b)=>a.x*b.z-a.z*b.x;
 const dot=(a,b)=>a.x*b.x+a.z*b.z;
 const clamp=t=>Math.max(0,Math.min(1,t));
-const pointKey=p=>Math.round(p.x*10000)+','+Math.round(p.z*10000);
+export const pointKey=p=>Math.round(p.x*10000)+','+Math.round(p.z*10000);
 export function project(p,{a,b}){
  const v=minus(b,a),u=clamp(dot(minus(p,a),v)/(dot(v,v)||1));
  const q=mix(a,b,u);
@@ -29,21 +53,73 @@ function overlaps(s,t){
  return Math.min(length,Math.max(a,b))-Math.max(0,Math.min(a,b))>.25;
 }
 export const edges=path=>path.slice(1).map((b,i)=>({a:path[i],b}));
-export function baseStreets(town){
- const result=[],limit=gridRadius(town)*12;
- function link(x,z,dx,dz){result.push({a:{x,z},b:{x:x+dx,z:z+dz}})}
+// A base edge ID is derived only from canonical world endpoints, never array
+// index/radius. Edits survive expansions and dormant IDs may become active again.
+function baseEdge(a,b,core=false){
+ if(pointKey(a)>pointKey(b))[a,b]=[b,a];
+ return {a,b,baseId:'base:'+pointKey(a)+'|'+pointKey(b),from:0,to:1,core};
+}
+export function rawBaseStreets(town){
+ const result=[],seen=new Set(),limit=gridRadius(town)*12;
+ function link(x,z,dx,dz,core=false){
+  const edge=baseEdge({x,z},{x:x+dx,z:z+dz},core);
+  if(!seen.has(edge.baseId)){seen.add(edge.baseId);result.push(edge)}
+ }
  for(const side of [-1,1]){
   for(let x=12;x<=limit;x+=12)for(let z=-limit-6;z<limit+6;z+=6)link(side*x,z,0,6);
   for(let z=6;z<limit;z+=12)for(let x=-limit-12;x<limit+12;x+=6)
    if(z>=18||x< -12||x>=12)link(x,side*z,6,0);
   for(let x=12;x<limit+12;x+=6)link(side*x,0,side*6,0);
  }
- for(const p of town.plots)if(p.kind==='avenue'){
+ for(const p of town.plots)if(p.kind==='avenue'&&!p.removed){
   const {x,z}=position(p);
   for(const sign of [-1,1]){
    link(x,z,0,sign*6);link(x,z,sign*6,0);
    if(x===0)link(sign*6,z,sign*6,0);
   }
+ }
+ if(town.plots.some(isCorePlot)){
+  // Same authored centre for every old save. Roads tie into the old outer
+  // grid, while the six destinations now have separate ordinary entrances.
+  for(let z=-18;z<18;z+=6)link(0,z,0,6,true);
+  for(const z of [-4,4])for(let x=-12;x<12;x+=6)link(x,z,6,0,true);
+ }
+ return result;
+}
+const CUT_EPS=1e-10;
+export function normalizeBaseRoadCuts(value){
+ if(value===undefined)return [];
+ if(!Array.isArray(value))return null;
+ const byId=new Map();
+ for(const cut of value){
+  if(!cut||typeof cut!=='object'||typeof cut.id!=='string'||
+   !Number.isFinite(cut.from)||!Number.isFinite(cut.to)||cut.from<0||cut.to>1||cut.from>=cut.to)return null;
+  const match=cut.id.match(/^base:(-?\d+,-?\d+)\|(-?\d+,-?\d+)$/);
+  if(!match||match[1]>=match[2]||![...match[1].split(','),...match[2].split(',')].every(x=>Number.isSafeInteger(Number(x))&&String(Number(x))===x))return null;
+  const [ax,az]=match[1].split(',').map(Number),[bx,bz]=match[2].split(',').map(Number);
+  if((ax!==bx&&az!==bz)||Math.abs(ax-bx)+Math.abs(az-bz)!==60000)return null;
+  if(!byId.has(cut.id))byId.set(cut.id,[]);
+  byId.get(cut.id).push({id:cut.id,from:cut.from,to:cut.to});
+ }
+ const merged=[];
+ for(const id of [...byId.keys()].sort()){
+  const cuts=byId.get(id).sort((a,b)=>a.from-b.from||a.to-b.to);let previous;
+  for(const cut of cuts){
+   if(previous&&cut.from<=previous.to+CUT_EPS)previous.to=Math.max(previous.to,cut.to);
+   else {previous=cut;merged.push(previous)}
+  }
+ }
+ return merged;
+}
+export function baseStreets(town){
+ const cuts=normalizeBaseRoadCuts(town.baseRoadCuts)||[],byId=new Map();
+ for(const cut of cuts){if(!byId.has(cut.id))byId.set(cut.id,[]);byId.get(cut.id).push(cut)}
+ const result=[];
+ for(const edge of rawBaseStreets(town)){
+  let from=0;
+  const add=to=>{if(to-from>CUT_EPS)result.push({...edge,a:mix(edge.a,edge.b,from),b:mix(edge.a,edge.b,to),from,to})};
+  for(const cut of byId.get(edge.baseId)||[]){add(cut.from);from=Math.max(from,cut.to)}
+  add(1);
  }
  return result;
 }
@@ -79,30 +155,83 @@ function rounded(points){
  path.push(points.at(-1));return path;
 }
 const finite=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.z);
-const protectedArea=p=>Math.abs(p.x)<11&&Math.abs(p.z)<17;
-function crossesCenter(s){
+const occupied=t=>sites(t).concat(t.zones||[]).filter(p=>!['vacant','avenue'].includes(p.kind));
+function localPoint(p,foot){
+ const x=p.x-foot.x,z=p.z-foot.z,c=Math.cos(foot.angle),s=Math.sin(foot.angle);
+ return {x:c*x-s*z,z:s*x+c*z};
+}
+function crossesFootprint(segment,site,clearance=1.15){
+ const foot=siteFootprint(site),a=localPoint(segment.a,foot),b=localPoint(segment.b,foot);
  let lo=0,hi=1;
- for(const [k,r] of [['x',11],['z',17]]){
-  const a=s.a[k],delta=s.b[k]-a;
-  if(!delta){if(Math.abs(a)>=r)return false;continue}
-  const u=(-r-a)/delta,v=(r-a)/delta;
+ for(const [k,r] of [['x',foot.halfWidth+clearance],['z',foot.halfDepth+clearance]]){
+  const delta=b[k]-a[k];
+  if(Math.abs(delta)<1e-12){if(Math.abs(a[k])>=r)return false;continue}
+  const u=(-r-a[k])/delta,v=(r-a[k])/delta;
   lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));
  }
- return lo<hi;
+ return lo<hi-1e-9;
 }
-const occupied=t=>sites(t).concat(t.zones||[]).filter(p=>!['vacant','avenue','player','home2','shop','vet','park','hotel'].includes(p.kind));
-export function roadProposal(t,points,curved=true){
+function buildingNearSite(existing,site){
+ if(!isCompactSite(existing)&&!isCompactSite(site))return distance(position(existing),site)<8.6;
+ // Separating axes of both oriented parcels: two rotated compact buildings
+ // must not overlap just because one was approximated by an undersized disk.
+ const a=siteFootprint(existing),b=siteFootprint(site);
+ const axes=f=>[{x:Math.cos(f.angle),z:-Math.sin(f.angle)},{x:Math.sin(f.angle),z:Math.cos(f.angle)}];
+ const aa=axes(a),bb=axes(b),delta={x:b.x-a.x,z:b.z-a.z};
+ const reach=(f,local,axis)=>f.halfWidth*Math.abs(dot(local[0],axis))+f.halfDepth*Math.abs(dot(local[1],axis));
+ return [...aa,...bb].every(axis=>Math.abs(dot(delta,axis))<reach(a,aa,axis)+reach(b,bb,axis)+.15);
+}
+// A manually restored short base section must use actual saved cut
+// boundaries, not arbitrary points on a deleted road. Snap the two taps to
+// those boundaries only if the whole straight gap was cut. This exception
+// is useful after reload, when the in-session Undo is no longer available.
+function exactShortBaseGap(t,points){
+ if(points.length!==2||distance(points[0],points[1])<.001)return null;
+ const cuts=normalizeBaseRoadCuts(t.baseRoadCuts);
+ if(!cuts?.length)return null;
+ const bases=new Map(rawBaseStreets(t).map(edge=>[edge.baseId,edge])),gaps=[];
+ for(const cut of cuts){const edge=bases.get(cut.id);if(edge)gaps.push({a:mix(edge.a,edge.b,cut.from),b:mix(edge.a,edge.b,cut.to)})}
+ const SNAP=.12,EPS=2e-4;
+ const candidates=point=>{
+  const found=new Map();
+  for(const gap of gaps)for(const q of [gap.a,gap.b]){
+   const d=distance(point,q);if(d<=SNAP&&!found.has(pointKey(q)))found.set(pointKey(q),{point:q,d});
+  }
+  return [...found.values()];
+ };
+ function covered(a,b){
+  const len=distance(a,b);if(len<.001||len>2.5+EPS)return false;
+  const direction={x:(b.x-a.x)/len,z:(b.z-a.z)/len},intervals=[];
+  for(const gap of gaps){
+   const u=minus(gap.a,a),v=minus(gap.b,a);
+   if(Math.abs(cross(direction,u))>EPS||Math.abs(cross(direction,v))>EPS)continue;
+   const x=dot(direction,u),y=dot(direction,v),lo=Math.max(0,Math.min(x,y)),hi=Math.min(len,Math.max(x,y));
+   if(hi>=lo-EPS)intervals.push([lo,hi]);
+  }
+  intervals.sort((a,b)=>a[0]-b[0]);let reach=0;
+  for(const [lo,hi] of intervals){if(lo>reach+EPS)return false;reach=Math.max(reach,hi);if(reach>=len-EPS)return true}
+  return false;
+ }
+ let best=null;
+ for(const a of candidates(points[0]))for(const b of candidates(points[1]))if((!best||a.d+b.d<best.d)&&covered(a.point,b.point))best={path:[{...a.point},{...b.point}],d:a.d+b.d};
+ return best?.path||null;
+}
+export function roadProposal(t,points,curved=true,minSegmentLength=2.5){
  if(points.length<2)return {error:'Укажи следующую точку'};
  if(points.some(p=>!finite(p)))return {error:'Укажи точку на земле'};
- if(edges(points).some(s=>distance(s.a,s.b)<2.5))return {error:'Поставь точки чуть дальше друг от друга'};
+ const minimum=Number.isFinite(minSegmentLength)?Math.max(.001,Math.min(2.5,minSegmentLength)):2.5;
+ if(edges(points).some(s=>distance(s.a,s.b)+1e-8<minimum)){
+  const restored=exactShortBaseGap(t,points);
+  if(!restored)return {error:'Поставь точки чуть дальше друг от друга'};
+  points=restored;
+ }
  const path=curved?rounded(points):points.slice(),line=edges(path),old=baseStreets(t).concat(custom(t));
- const buildings=occupied(t).map(position);
+ const buildings=occupied(t);
  let length=0,connected=false;
  for(const [i,s] of line.entries()){
   const d=distance(s.a,s.b);length+=d;
   if(!Number.isFinite(d)||d<.0001)return {error:'Измени направление поворота'};
-  if(crossesCenter(s))return {error:'Обойди исторический центр'};
-  if(buildings.some(p=>project(p,s).d<5.05))return {error:'На пути здание'};
+  if(buildings.some(p=>isCompactSite(p)?crossesFootprint(s,p):project(position(p),s).d<5.05))return {error:'На пути здание'};
   if(old.some(e=>overlaps(s,e))||line.slice(0,i).some(e=>overlaps(s,e)))return {error:'Здесь уже есть дорога'};
   if(old.some(e=>intersection(s,e)||project(s.a,e).d<.001||project(s.b,e).d<.001))connected=true;
  }
@@ -115,9 +244,9 @@ export function frontage(t,kind,point,skipId){
  const side=cross(v,minus(point,hit.q))<0?-1:1;
  const normal={x:-side*v.z/len,z:side*v.x/len};
  const site={kind,x:hit.q.x+normal.x*5.45,z:hit.q.z+normal.z*5.45,door:hit.q,angle:Math.atan2(-normal.x,-normal.z)};
- if(!finite(site)||protectedArea(site))return {error:'Здесь нет места для здания'};
- if(streets.some(s=>project(site,s).d<4.96))return {error:'Отступи от поворота или перекрёстка'};
- if(occupied(t).some(p=>(!skipId||p.id!==skipId)&&distance(position(p),site)<8.6))return {error:'Рядом уже стоит здание'};
+ if(!finite(site))return {error:'Здесь нет места для здания'};
+ if(streets.some(s=>isCompactSite(site)?crossesFootprint(s,site):project(site,s).d<4.96))return {error:'Отступи от поворота или перекрёстка'};
+ if(occupied(t).some(p=>(!skipId||p.id!==skipId)&&buildingNearSite(p,site)))return {error:'Рядом уже стоит здание'};
  return {site};
 }
 
@@ -125,13 +254,15 @@ export function frontage(t,kind,point,skipId){
 export function network(t){
  const base=baseStreets(t),all=base.concat(custom(t)),nodes=new Map(),junctions=[];
  const cuts=all.map(s=>[s.a,s.b]);
- for(let i=base.length;i<all.length;i++)for(let j=0;j<i;j++){
-  const p=intersection(all[i],all[j]);
-  if(p){cuts[i].push(p);cuts[j].push(p)}
+ for(let i=0;i<all.length;i++){
+  // Existing outer base edges already meet at endpoints. The new compact
+  // centre cross-streets also intersect the middle of old base edges.
+  if(i<base.length&&!all[i].core)continue;
+  for(let j=0;j<i;j++){const p=intersection(all[i],all[j]);if(p){cuts[i].push(p);cuts[j].push(p)}}
  }
- for(const p of [...t.frontages||[],...t.zones||[]]){
-  const i=all.findIndex(s=>project(p.door,s).d<.0001);
-  if(i>=0)cuts[i].push(p.door);
+ for(const p of [...sites(t).filter(p=>p.door||isCorePlot(p)),...t.zones||[]]){
+  const door=siteDoor(p,t);if(!door)continue;
+  for(let i=0;i<all.length;i++)if(project(door,all[i]).d<.0001)cuts[i].push(door);
  }
  function node(p){
   const k=pointKey(p);
@@ -149,11 +280,9 @@ export function network(t){
   }
  }
  for(const n of nodes.values())if(n.edges.size>=3)junctions.push({x:n.x,z:n.z});
- const gates={vet:[12,12],hotel:[12,-12],shop:[-12,0],park:[0,-18]};
  function entrance(p){
-  if(!p||typeof p!=='object')return;
-  const gate=gates[p.kind],{x,z}=position(p);
-  const point=p.door||(gate?{x:gate[0],z:gate[1]}:{x,z:z+(z===gridRadius(t)*12?-6:6)});
+  if(!p||p.removed)return;
+  const point=siteDoor(p,t);
   return finite(point)?nodes.get(pointKey(point)):undefined;
  }
  // Unique graph edges (not the original unsplit road polylines). A saved
