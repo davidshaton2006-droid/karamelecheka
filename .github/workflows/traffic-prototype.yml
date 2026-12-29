@@ -1,0 +1,36 @@
+name: Traffic simulation prototype
+on:
+  push:
+    branches: [feature/city-simulation-foundation]
+    paths:
+      - 'prototype/traffic.js'
+      - 'tests/traffic-prototype.mjs'
+      - 'prototype/road-network.js'
+      - 'tests/road-network-prototype.mjs'
+      - 'dist/planning.js'
+      - 'dist/town-world.js'
+      - 'tests/planning-traffic.mjs'
+      - '.github/workflows/traffic-prototype.yml'
+  workflow_dispatch:
+jobs:
+  traffic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check prototype syntax
+        run: node --check prototype/traffic.js
+      - name: Test traffic behaviour
+        run: node tests/traffic-prototype.mjs
+      - name: Check road prototype syntax
+        run: node --check prototype/road-network.js
+      - name: Test road profiles and lane geometry
+        run: node tests/road-network-prototype.mjs
+      - name: Check resident route planning syntax
+        run: node --check dist/planning.js
+      - name: Check town scene integration syntax
+        run: node --check dist/town-world.js
+      - name: Test persistent resident traffic agents
+        run: node tests/planning-traffic.mjs

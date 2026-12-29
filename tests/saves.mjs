@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {ensureTown,buildResidence,expandTown} from '../dist/town.js';
+import {ensureTown,buildResidence,expandTown,construct,grow,dispatchOptions,startTrip} from '../dist/town.js';
 import {openSaveStore,SAVE_KEY,BACKUP_KEY,RAW_BACKUP_KEY,SCHEMA_VERSION} from '../dist/save-store.js';
 const now=()=>1700000000000;
 let id=0;
@@ -105,3 +105,25 @@ const valid=legacy(),raw=JSON.stringify(valid);
   assert.equal(a.recover(a.state),true);assert.equal(d.getItem(RAW_BACKUP_KEY),r);
 }
 console.log('Save migration, recovery, storage failures and concurrent writers: OK');
+
+{
+  // 0.6.0-sized city: retain existing roads, occupied frontage, an active
+  // delivery, optional transport metadata and player progress across 0.6.1.
+  const p=legacy();p.coins=3000;p.schemaVersion=SCHEMA_VERSION;p.revision=42;
+  const t=ensureTown(p),road=(a,b)=>({kind:'avenue',points:[{x:a[0],z:a[1]},{x:b[0],z:b[1]}]});
+  assert.ok(construct(p,road([36,0],[84,0])).ok);
+  assert.ok(construct(p,{kind:'housing',point:{x:52,z:4}},1000).ok);
+  grow(t,6000);grow(t,14000);grow(t,33000);
+  assert.ok(t.frontages?.length>0,'established family homes');
+  assert.ok(construct(p,{kind:'housing',point:{x:52,z:-5}},40000).ok);
+  const job=dispatchOptions(t)[0];assert.ok(job);assert.ok(startTrip(t,job.homeId,now()));
+  t.optionalTransport={keep:true};t.roads[0].legacyMetadata='untouched';t.frontages[0].resident.optionalNote='preserve';
+  const old=JSON.stringify(p),expected=JSON.parse(old),d=storage(old);d.setItem(BACKUP_KEY,old);
+  const a=await open(d);assert.equal(a.issue,null);
+  assert.equal(a.state.coins,p.coins);assert.deepEqual(a.state.town,expected.town);
+  assert.equal(a.state.pets[0].name,'Тест');assert.ok(a.save(a.state));
+  const b=await open(d);assert.equal(b.issue,null);
+  assert.equal(b.state.revision,43);assert.equal(b.state.coins,p.coins);
+  assert.equal(b.state.pets[0].xp,100);assert.deepEqual(b.state.town,expected.town);
+}
+console.log('0.6.0 developed town, active service and optional transport data survive save roundtrip');

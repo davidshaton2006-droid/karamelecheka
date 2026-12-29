@@ -37,7 +37,7 @@ python3 -m http.server 8080 --directory dist
 
 ```sh
 node scripts/check-release.mjs
-node tests/city.mjs
+for test in tests/*.mjs; do node "$test" || exit; done
 ```
 
-Основная ветка main, GitHub Actions проверяет документацию и игру, затем публикует dist на GitHub Pages. Новые игровые релизы обязаны одновременно обновлять VERSION, CHANGELOG и PROJECT_STATUS. Сборка не публикуется при провале проверки. Прогресс пока локален в каждом браузере.
+GitHub Actions выполняет полный набор проверок и браузерный сценарий в PR и основной ветке main. Только успешная проверка основной ветки может публиковать dist на GitHub Pages; PR не запускает deploy. Новые игровые релизы обязаны одновременно обновлять VERSION, CHANGELOG и PROJECT_STATUS. Сборка не публикуется при провале проверки. Прогресс пока локален в каждом браузере.

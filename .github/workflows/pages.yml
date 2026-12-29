@@ -2,13 +2,13 @@ name: Deploy Карамелечка to GitHub Pages
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
-  group: pages
+  group: pages-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
   cancel-in-progress: true
 jobs:
   verify:
@@ -22,27 +22,19 @@ jobs:
           node-version: 22
       - name: Check release documentation
         env:
-          PREVIOUS_SHA: ${{ github.event.before }}
+          PREVIOUS_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: node scripts/check-release.mjs
       - run: |
-          for module in dist/*.js; do node --check "$module" || exit; done
+          for module in dist/*.js prototype/*.js; do node --check "$module" || exit; done
           test -f dist/index.html
           test -f dist/vendor/three.module.js
           test -s dist/models/kitten.mesh
           test -s dist/models/puppy.mesh
           for n in 0 1 2 3 4 5 6; do test -s "dist/world-data/district-$n.pack"; done
-          node tests/city.mjs
-          node tests/saves.mjs
-          node tests/gameplay.mjs
-          node tests/town.mjs
-          node tests/town-world.mjs
-          node tests/care.mjs
-          node tests/sw.mjs
-          node tests/controls.mjs
-          node tests/camera-care.mjs
-          node tests/pet-animation.mjs
-          node --test tests/software-culling.mjs
-          node --test tests/p0-regression.mjs
+          for test in tests/*.mjs; do
+            echo "=== $test"
+            node "$test" || exit
+          done
       - name: Check home, arcade and city in Chrome
         timeout-minutes: 6
         run: |
@@ -50,7 +42,18 @@ jobs:
           python3 -m http.server 8080 --bind 127.0.0.1 --directory dist &
           trap 'kill $!' EXIT
           node tests/bath-browser.cjs
+      - name: Check actual resident traffic in Chrome
+        timeout-minutes: 6
+        env:
+          NO_TRAFFIC_SHOTS: 1
+        run: node tests/traffic-browser.cjs
   deploy:
+    # PRs exercise the full gate but never have a deployment job.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     needs: verify
     runs-on: ubuntu-latest
     environment:
