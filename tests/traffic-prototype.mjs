@@ -10,7 +10,7 @@ assert.equal(trafficSignalState(signal,20,'ns'),'green');
 
 const sim=createTrafficSimulation({acceleration:3,braking:8,safeGap:3,headway:1,maxStep:.05});
 assert.equal(setTrafficSignal(sim,'crossing',signal),true);
-assert.equal(addTrafficVehicle(sim,{id:'eastbound',lane:'east',path:[{x:0,z:0},{x:40,z:0}],speedLimit:10}),true);
+assert.equal(addTrafficVehicle(sim,{id:'eastbound',lane:'east',path:[{x:0,z:0},{x:40,z:0}],speedLimit:10,initialProgress:7}),true);
 assert.equal(addTrafficVehicle(sim,{id:'following',lane:'east',path:[{x:0,z:0},{x:40,z:0}],speedLimit:10}),true);
 assert.equal(addTrafficVehicle(sim,{id:'northbound',lane:'north',path:[{x:20,z:-20},{x:20,z:20}],speedLimit:8}),true);
 assert.equal(addTrafficVehicle(sim,{id:'bad',path:[{x:0,z:0},{x:0,z:0}]}),false);
@@ -21,7 +21,7 @@ const lead=state.vehicles.find(v=>v.id==='eastbound');
 const follow=state.vehicles.find(v=>v.id==='following');
 assert.ok(lead.speed>0);
 assert.ok(follow.progress<lead.progress,'following vehicle must not pass its leader');
-assert.ok(follow.progress<=lead.progress-follow.distanceRemaining*0+1e-6);
+assert.ok(lead.progress-follow.progress>=3,'same-lane cars must keep a non-zero gap');
 assert.equal(state.signals[0].ew,'red');
 
 // East-west traffic has red at the junction and must brake before crossing.
