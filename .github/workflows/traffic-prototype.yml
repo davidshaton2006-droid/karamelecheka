@@ -5,6 +5,8 @@ on:
     paths:
       - 'prototype/traffic.js'
       - 'tests/traffic-prototype.mjs'
+      - 'prototype/road-network.js'
+      - 'tests/road-network-prototype.mjs'
       - '.github/workflows/traffic-prototype.yml'
   workflow_dispatch:
 jobs:
@@ -19,3 +21,7 @@ jobs:
         run: node --check prototype/traffic.js
       - name: Test traffic behaviour
         run: node tests/traffic-prototype.mjs
+      - name: Check road prototype syntax
+        run: node --check prototype/road-network.js
+      - name: Test road profiles and lane geometry
+        run: node tests/road-network-prototype.mjs
