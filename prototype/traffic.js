@@ -140,7 +140,7 @@ function substep(sim,dt) {
     if(signal&&trafficSignalState(signal.signal,sim.time,signal.direction)==='red') {
       const stoppingDistance=v.speed*v.speed/(2*sim.config.braking)+1.4;
       if(signal.distance<=stoppingDistance+7) {
-        desired=Math.min(desired,v.speed*clamp((signal.distance-1.4)/Math.max(1,stoppingDistance),0,1));
+        desired=Math.min(desired,Math.sqrt(2*sim.config.braking*Math.max(0,signal.distance-1.4)));
       }
     }
     const rate=desired<v.speed?sim.config.braking:sim.config.acceleration;
