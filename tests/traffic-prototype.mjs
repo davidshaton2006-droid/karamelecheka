@@ -24,6 +24,8 @@ const lead=state.vehicles.find(v=>v.id==='eastbound');
 const follow=state.vehicles.find(v=>v.id==='following');
 assert.ok(lead.speed>0);
 assert.ok(follow.progress<lead.progress,'following vehicle must not pass its leader');
+assert.ok(state.stats.vehicles===4,'snapshot should report all vehicles');
+assert.ok(state.stats.lanes.some(l=>l.lane==='east'&&l.vehicles===3),'lane stats should group active traffic');
 assert.ok(state.vehicles.find(v=>v.id==='westbound').progress>0,'opposite direction must be simulated independently');
 assert.ok(lead.progress-follow.progress>=3,'same-lane cars must keep a non-zero gap');
 assert.equal(state.signals[0].ew,'red');
@@ -33,6 +35,7 @@ for(let i=0;i<40;i++)state=stepTraffic(sim,.1);
 const stopped=state.vehicles.find(v=>v.id==='eastbound');
 assert.ok(stopped.progress<20,'red light must prevent crossing the stop line');
 assert.ok(stopped.speed<.5,'vehicle should be queued at a red signal');
+assert.ok(state.stats.stopped>=1,'stopped queue should be reflected in traffic stats');
 
 // When the green phase switches, the queue should start moving.
 state=stepTraffic(sim,8);
