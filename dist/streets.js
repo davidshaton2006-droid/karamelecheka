@@ -58,7 +58,11 @@ function nearest(point,segments){
 }
 export function snap(town,p){
  const hit=nearest(p,baseStreets(town).concat(custom(town)));
- return hit?.d<1.6?hit.q:p;
+ if(!hit||hit.d>=1.6)return p;
+ // A finger can land just inside the last metre of an existing street.
+ // Connect to its end instead of creating a tiny overlapping segment.
+ const end=distance(p,hit.a)<distance(p,hit.b)?hit.a:hit.b;
+ return distance(p,end)<1.6?{...end}:hit.q;
 }
 function rounded(points){
  const path=[points[0]];

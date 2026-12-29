@@ -1,4 +1,4 @@
-import {sites,position,frontage,roadProposal,network,extent} from './streets.js?v=050';
+import {sites,position,frontage,roadProposal,network,extent} from './streets.js?v=051';
 // Additive, deterministic town state. NPC residents are NOT player-owned pets:
 // their lifecycle does not feed into the player's care, quests, or coin rewards.
 // Coordinates are persistent keys and independent of the renderer's world origin.

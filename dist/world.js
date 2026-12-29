@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.js';
-import {icon,actionIcon} from './icons.js?v=050';
-import * as petModels from './pet-models.js?v=050';
+import {icon,actionIcon} from './icons.js?v=051';
+import * as petModels from './pet-models.js?v=051';
 const {detailedAnimal,animateDetail,reactPet}=petModels;
-import {buildTownScene,buildParkScene,addStreetLife,townPlotPosition,designLayer} from './town-world.js?v=050';
+import {buildTownScene,buildParkScene,addStreetLife,townPlotPosition,designLayer} from './town-world.js?v=051';
 const matCache=new Map(), sphereGeo=new T.SphereGeometry(1,32,24), boxGeo=new T.BoxGeometry(1,1,1), cylinderGeo=new T.CylinderGeometry(1,1,1,24);
 const mat=(c,rough=.8)=>{let k=c+':'+rough;if(!matCache.has(k))matCache.set(k,new T.MeshStandardMaterial({color:c,roughness:rough}));return matCache.get(k)};
 const put=(g,geo,c,x,y,z,sx,sy,sz)=>{let m=new T.Mesh(geo,mat(c));m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=false;m.receiveShadow=false;g.add(m);return m};

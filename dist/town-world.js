@@ -1,7 +1,7 @@
-import {sites,position,extent,gridRadius,network,sampleRoute} from './streets.js?v=050';
-import {requestFor} from './town.js?v=050';
+import {sites,position,extent,gridRadius,network,sampleRoute} from './streets.js?v=051';
+import {requestFor} from './town.js?v=051';
 import * as T from './vendor/three.module.js';
-import {makePrivateCity} from './private-city.js?v=050';
+import {makePrivateCity} from './private-city.js?v=051';
 
 // Original procedural geometry. The same vertex-coloured meshes are used by
 // WebGL and the CPU triangle renderer; no textures or proprietary city assets.

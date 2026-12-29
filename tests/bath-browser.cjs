@@ -98,11 +98,13 @@ async function run(browser){
  const balance=Number(await page.innerText('#coins'));
  const canvas=await page.locator('#world canvas').boundingBox();
  const touch=(x,y)=>page.touchscreen.tap(canvas.x+canvas.width*x,canvas.y+canvas.height*.5+y);
- await touch(.36,0);await touch(.81,0);await touch(.81,-70);
+ await touch(.36,0);await touch(.81,0);
+ const straight=Number((await page.innerText('[data-action="confirmBuild"]')).match(/\d+/)[0]);
+ await touch(.81,-70);
  await tap('undoPoint');
  await touch(.81,-70);
  const price=Number((await page.innerText('[data-action="confirmBuild"]')).match(/\d+/)[0]);
- assert(price>20&&price<110);
+ assert(price>straight&&price<110);
  assert.equal(Number(await page.innerText('#coins')),balance);
  await tap('confirmBuild');
  await tap('chooseTool');await tap('tool:clinic');
