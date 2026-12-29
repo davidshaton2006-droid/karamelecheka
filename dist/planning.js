@@ -1,4 +1,4 @@
-import {network,sites,baseStreets,custom,edges,project,nearest,distance,frontage,roadProposal,sampleRoute,pointKey,normalizeBaseRoadCuts} from './streets.js?v=070';
+import {network,sites,baseStreets,custom,edges,project,nearest,distance,frontage,roadProposal,sampleRoute,pointKey,normalizeBaseRoadCuts} from './streets.js?v=080';
 
 const employers={shop:3,vet:3,hotel:3,market:4,clinic:3,inn:3,nursery:2,hall:5,garden:1};
 export function employment(t,route=network(t).route){

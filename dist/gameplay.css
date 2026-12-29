@@ -65,7 +65,10 @@
 #game[data-view=city] .scene-controls .mapZoom,#game[data-view=park] .scene-controls .mapZoom{display:grid}
 #game:not([data-view=city]):not([data-view=park]) :is(#cameraLeft,#cameraRight){display:none}
 #game[data-view=city] .scene-controls{display:grid;grid-template-columns:repeat(2,44px)}
-#game[data-view=city] #zoom{grid-column:span 2;justify-self:end}
+#game .scene-controls #cityLabels{display:none}
+#game[data-view=city] .scene-controls #cityLabels{display:grid}
+#game[data-view=city] #zoom{grid-column:auto;justify-self:end}
+#game[data-view=city] #cityLabels[aria-pressed=false]{background:#d6e6f4;color:#123e5e}
 #game[data-view=city] .marker{color:#174a78;background:#fcffffed;border:1px solid #fff;box-shadow:0 3px 12px #13395b40}
 .shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .shortcuts .action:nth-child(n){width:100%;max-width:none;min-height:92px;background:#fff;border:1px solid #dceaf4;white-space:normal}

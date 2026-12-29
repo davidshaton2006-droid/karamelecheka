@@ -64,8 +64,9 @@ assert.ok(after.path.length<=before.path.length);
 const surface=designLayer({kind:'avenue',points:[{x:10,z:42},{x:19,z:48}]}).children[0];
 assert.ok(surface.isMesh&&surface.geometry.attributes.position.count>0);
 const streets=new T.Group(),advance=addStreetLife(streets,roadState.town);
-advance(1);const initial=streets.children.map(o=>o.position.clone());advance(2);
-assert.ok(streets.children.some((o,i)=>o.position.distanceTo(initial[i])>1));
+advance(1);const initial=new Map(streets.children.map(o=>[o.uuid,o.position.clone()]));
+for(let i=1;i<=30;i++)advance(1+i*.1);
+assert.ok(streets.children.some(o=>initial.has(o.uuid)&&o.position.distanceTo(initial.get(o.uuid))>.25),'visible street life advances over realistic walking time');
 assert.ok(expandTown(roadState).ok);
 const shortcut=streetPlanTest();
 function streetPlanTest(){

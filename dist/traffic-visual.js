@@ -189,3 +189,23 @@ export function findParkingPose(prepared,{end='destination',segments=[],blocked=
  }
  return null;
 }
+
+// Render-only footprint checks; they never change the logical traffic state.
+export function trafficFootprintsOverlap(a,b,{carWidth=.8,carLength=1.56,clearance=.02}={}){
+ if(!point(a)||!point(b)||!finite(a.angle)||!finite(b.angle))return false;
+ return overlapPoly(obb(a,(a.carWidth||carWidth)+clearance,(a.carLength||carLength)+clearance),
+  obb(b,(b.carWidth||carWidth)+clearance,(b.carLength||carLength)+clearance));
+}
+export function isParkingPoseValid(candidate,{segments=[],blocked=[],occupied=[],roadHalfWidth=1.125,carWidth=.8,carLength=1.56,clearance=.10}={}){
+ if(!point(candidate)||!finite(candidate.angle))return false;
+ const roads=segments.filter(s=>point(s?.a)&&point(s?.b)&&length(sub(s.b,s.a))>EPS)
+  .map(s=>({...s,halfWidth:finite(s.halfWidth)?s.halfWidth:finite(s.width)?s.width/2:roadHalfWidth}));
+ if(!roads.length)return false;
+ const poly=obb(candidate,carWidth+clearance,carLength+clearance);
+ // A retained slot must still be adjacent to surviving carriageway, and its
+ // entire footprint must clear every road, lot and previously reserved bay.
+ if(!roads.some(r=>closestOnSegment(candidate,r.a,r.b)<=r.halfWidth+carWidth+1.0))return false;
+ if(roads.some(r=>segmentPolygonDistance(r.a,r.b,poly)<r.halfWidth+clearance*.40))return false;
+ if((blocked||[]).filter(validRect).some(r=>overlapPoly(poly,rectPoly(r))))return false;
+ return !(occupied||[]).some(p=>validRect(p)?overlapPoly(poly,rectPoly(p)):trafficFootprintsOverlap(candidate,p,{carWidth,carLength,clearance}));
+}

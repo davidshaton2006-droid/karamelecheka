@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {makePetRig,initialPose,registerPetReaction,updatePetPose,deformPet,updateCareCoverage} from './pet-animation.js?v=070';
+import {makePetRig,initialPose,registerPetReaction,updatePetPose,deformPet,updateCareCoverage} from './pet-animation.js?v=080';
 const templates=new Map(),textureVariants=new Map();
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};

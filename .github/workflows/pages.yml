@@ -54,6 +54,11 @@ jobs:
         run: |
           node tests/core-city-browser.cjs
           node tests/core-management-browser.cjs
+      - name: Check urban lighting and live congestion in Chrome
+        timeout-minutes: 10
+        env:
+          NO_REALISTIC_SHOTS: 1
+        run: node tests/realistic-city-browser.cjs
   deploy:
     # PRs exercise the full gate but never have a deployment job.
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

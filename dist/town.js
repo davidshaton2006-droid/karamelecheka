@@ -1,5 +1,5 @@
-import {zonePlan,zoneDemand,revision,employment} from './planning.js?v=070';
-import {sites,position,siteDoor,frontage,roadProposal,network,distance,normalizeBaseRoadCuts,nearest,baseStreets,custom} from './streets.js?v=070';
+import {zonePlan,zoneDemand,revision,employment} from './planning.js?v=080';
+import {sites,position,siteDoor,frontage,roadProposal,network,distance,normalizeBaseRoadCuts,nearest,baseStreets,custom} from './streets.js?v=080';
 // Additive, deterministic town state. NPC residents are NOT player-owned pets:
 // their lifecycle does not feed into the player's care, quests, or coin rewards.
 // Coordinates are persistent keys and independent of the renderer's world origin.
