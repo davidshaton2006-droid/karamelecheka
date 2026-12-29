@@ -43,8 +43,8 @@ jobs:
           node tests/pet-animation.mjs
           node --test tests/software-culling.mjs
           node --test tests/p0-regression.mjs
-      - name: Check four-stage bath in Chrome
-        timeout-minutes: 3
+      - name: Check home, arcade and city in Chrome
+        timeout-minutes: 6
         run: |
           npm install --no-save --ignore-scripts playwright-core@1.55.1
           python3 -m http.server 8080 --bind 127.0.0.1 --directory dist &
@@ -62,6 +62,12 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+          name: github-pages-${{ github.run_attempt }}
+      # The upload may finish before the artifact is visible to deploy-pages.
+      - name: Allow the Pages artifact to become visible
+        run: sleep 10
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
